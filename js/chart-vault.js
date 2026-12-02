@@ -152,6 +152,62 @@ function screeningIsFilled(groups) {
     return ['canc', 'all', 'bld', 'dia', 'hea'].some((key) => g[key] === 'YES' || g[key] === 'NO');
 }
 
+function chartFitzpatrickValue(chart) {
+    const own = String(chart?.fitzpatrick || '').trim();
+    if (own) return own;
+    return String(chart?.exam?.fitzpatrick || '').trim();
+}
+
+function screeningReviewedOn(screening) {
+    const explicit = String(screening?.reviewedOn || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+    if (screening?.completed && /^\d{4}-\d{2}-\d{2}$/.test(String(screening?.visitDate || ''))) {
+        return String(screening.visitDate);
+    }
+    return '';
+}
+
+function screeningRecordHasAnswers(screening) {
+    if (!screening) return false;
+    if (screeningIsFilled(screening.groups)) return true;
+    return Object.values(screening.fields || {}).some((value) => value === true || String(value || '').trim());
+}
+
+function mergeStoredScreening(previous, current, today) {
+    const prev = previous || {};
+    const next = current || {};
+    const prevHas = screeningRecordHasAnswers(prev);
+    const nextHas = screeningRecordHasAnswers(next);
+    if (!nextHas && prevHas) return prev;
+    const changed = !screeningFieldsEqual(next.groups, prev.groups)
+        || !screeningFieldsEqual(next.fields, prev.fields);
+    let reviewedOn = screeningReviewedOn(prev);
+    if (next.reviewedNow && nextHas) reviewedOn = today || '';
+    else if (changed) reviewedOn = '';
+    return {
+        groups: nextHas ? (next.groups || {}) : (prev.groups || {}),
+        fields: nextHas ? (next.fields || {}) : (prev.fields || {}),
+        filled: nextHas,
+        completed: !!(reviewedOn && today && reviewedOn === today),
+        reviewedOn,
+        visitDate: reviewedOn || '',
+        collectedAt: nextHas
+            ? (changed ? (next.collectedAt || prev.collectedAt || '') : (prev.collectedAt || next.collectedAt || ''))
+            : (prev.collectedAt || '')
+    };
+}
+
+function screeningProcedureNotice() {
+    const screening = typeof currentManagedChart === 'function' ? currentManagedChart()?.screening : null;
+    if (!screeningRecordHasAnswers(screening)) return 'No risk factors are saved on this chart.';
+    if (typeof screeningMarkedComplete !== 'undefined' && screeningMarkedComplete) return '';
+    const reviewedOn = screeningReviewedOn(screening);
+    const when = reviewedOn ? formatScreeningOnFileDate(reviewedOn) : '';
+    return when
+        ? ('Risk factors last reviewed ' + when + '. Bleeding advice still uses them. Review for today if they should go in today’s note.')
+        : 'Risk factors are on this chart and have not been reviewed. Bleeding advice still uses them.';
+}
+
 function collectChartExamFromDom() {
     const scope = document.querySelector('input[name="scopeConsent"]:checked')?.value || '';
     return {
@@ -331,7 +387,7 @@ async function clearStoredVisitSession() {
 
 function examFromDomIsFilled(exam) {
     if (!exam) return false;
-    return !!(exam.scope || exam.fitzpatrick || exam.lastSkinCheck || String(exam.regionalArea || '').trim() || exam.noPatientConcerns);
+    return !!(exam.scope || exam.lastSkinCheck || String(exam.regionalArea || '').trim() || exam.noPatientConcerns);
 }
 
 function screeningFieldValue(value) {
@@ -360,26 +416,21 @@ function formatScreeningOnFileDate(ymd) {
 
 function updateScreeningOnFileHint(screening) {
     const el = document.getElementById('screeningOnFileHint');
-    if (!el) return;
+    const bleed = document.getElementById('screeningBleedingReviewed');
     const record = screening || currentManagedChart()?.screening || {};
-    const filled = screeningIsFilled(record.groups)
-        || !!(record.completed)
-        || Object.values(record.fields || {}).some(Boolean);
-    if (!filled) {
-        el.classList.add('hidden');
-        el.textContent = '';
-        return;
+    const filled = screeningRecordHasAnswers(record);
+    const reviewedOn = screeningReviewedOn(record);
+    const reviewedToday = typeof screeningMarkedComplete !== 'undefined' && screeningMarkedComplete;
+    let text = '';
+    if (filled && reviewedToday) text = 'Reviewed today. These stay on the patient.';
+    else if (filled && reviewedOn) {
+        text = 'On file. Last reviewed ' + formatScreeningOnFileDate(reviewedOn) + '. Review for today if they should go in today’s note.';
+    } else if (filled) text = 'On file. Review for today if they should go in today’s note.';
+    if (el) {
+        el.classList.toggle('hidden', !text);
+        el.textContent = text;
     }
-    const sameVisit = !!(record.visitDate && record.visitDate === todayVisitKey());
-    el.classList.remove('hidden');
-    if (sameVisit && (record.completed || (typeof screeningMarkedComplete !== 'undefined' && screeningMarkedComplete))) {
-        el.textContent = 'Confirmed for this visit.';
-    } else if (record.visitDate) {
-        el.textContent = 'On file from ' + formatScreeningOnFileDate(record.visitDate)
-            + '. Review and complete for this visit if it should go in today’s note.';
-    } else {
-        el.textContent = 'Previous screening is on this chart. Review and complete for this visit if it should go in today’s note.';
-    }
+    if (bleed) bleed.textContent = text;
 }
 
 function collectChartScreeningFromDom() {
@@ -397,20 +448,13 @@ function collectChartScreeningFromDom() {
         dia: groupStates.dia || 'unset',
         hea: groupStates.hea || 'unset'
     };
-    const prev = currentManagedChart()?.screening || {};
-    const filled = screeningIsFilled(groups);
-    const unchanged = screeningFieldsEqual(groups, prev.groups) && screeningFieldsEqual(fields, prev.fields);
-    let visitDate = '';
-    if (screeningMarkedComplete) visitDate = todayVisitKey();
-    else if (unchanged && prev.visitDate) visitDate = prev.visitDate;
-    else if (filled) visitDate = todayVisitKey();
-    else visitDate = prev.visitDate || '';
+    const filled = screeningIsFilled(groups) || screeningRecordHasAnswers({ groups, fields });
     return {
         groups,
         fields,
         filled,
-        completed: !!(screeningMarkedComplete || (unchanged && prev.completed)),
-        visitDate
+        reviewedNow: !!screeningMarkedComplete,
+        collectedAt: filled ? new Date().toISOString() : ''
     };
 }
 
@@ -457,10 +501,12 @@ function newChartRecord(patient) {
         lastName: identity.lastName,
         dob: identity.dob,
         phone: identity.phone,
+        gender: typeof normalizePatientGender === 'function' ? normalizePatientGender(patient?.gender) : '',
+        fitzpatrick: chartFitzpatrickValue(patient),
         clinician: identity.clinician,
         createdAt: now,
         updatedAt: now,
-        screening: { groups: { canc: 'unset', all: 'unset', bld: 'unset', dia: 'unset', hea: 'unset' }, fields: {}, filled: false, completed: false, collectedAt: '', visitDate: '' },
+        screening: { groups: { canc: 'unset', all: 'unset', bld: 'unset', dia: 'unset', hea: 'unset' }, fields: {}, filled: false, completed: false, reviewedOn: '', collectedAt: '', visitDate: '' },
         exam: { scope: '', regionalArea: '', fitzpatrick: '', lastSkinCheck: '' },
         aftercare: { given: false, givenAt: '', visitDate: '', topics: [] },
         akComparison: { explained: false, explainedAt: '', visitDate: '', optionIds: [] },
@@ -900,6 +946,17 @@ async function ensureChartRecord(patient) {
             chart.phone = source.phone;
             changed = true;
         }
+        if (source?.gender && !chart.gender && typeof normalizePatientGender === 'function') {
+            chart.gender = normalizePatientGender(source.gender);
+            changed = true;
+        }
+        if (!chart.fitzpatrick) {
+            const fitz = chartFitzpatrickValue(chart) || chartFitzpatrickValue(source);
+            if (fitz) {
+                chart.fitzpatrick = fitz;
+                changed = true;
+            }
+        }
         if (source?.firstName && !chart.firstName) {
             chart.firstName = source.firstName;
             changed = true;
@@ -931,14 +988,35 @@ async function ensureChartRecord(patient) {
     return chart;
 }
 
-function applyChartExamToDom(exam) {
+function applyChartGenderToDom(chart) {
+    const gender = typeof normalizePatientGender === 'function'
+        ? normalizePatientGender(chart?.gender || currentPatient?.gender)
+        : '';
+    if (typeof currentPatient !== 'undefined' && currentPatient) currentPatient.gender = gender;
+    const sel = document.getElementById('chartGender');
+    if (sel) sel.value = gender;
+}
+
+function setChartPatientGender(value) {
+    const gender = typeof normalizePatientGender === 'function' ? normalizePatientGender(value) : '';
+    if (typeof currentPatient !== 'undefined' && currentPatient) currentPatient.gender = gender;
+    const sel = document.getElementById('chartGender');
+    if (sel && sel.value !== gender) sel.value = gender;
+    if (typeof updateHeaderPatient === 'function') updateHeaderPatient();
+    if (typeof updateChartChrome === 'function') updateChartChrome();
+    if (typeof applyChadsSexFromPatientGender === 'function') applyChadsSexFromPatientGender();
+    if (typeof applyingChartRecord !== 'undefined' && applyingChartRecord) return;
+    if (typeof scheduleChartSave === 'function') scheduleChartSave();
+}
+
+function applyChartExamToDom(exam, chart) {
     const sameVisit = !!(exam && exam.visitDate && exam.visitDate === todayVisitKey());
     const radios = document.querySelectorAll('input[name="scopeConsent"]');
     radios.forEach((radio) => {
         radio.checked = sameVisit && exam.scope ? radio.value === exam.scope : false;
     });
     const fitz = document.getElementById('fitzpatrick');
-    if (fitz) fitz.value = sameVisit && exam.fitzpatrick ? exam.fitzpatrick : '';
+    if (fitz) fitz.value = chartFitzpatrickValue(chart || { exam });
     const last = document.getElementById('lastSkinCheck');
     if (last) last.value = sameVisit && exam.lastSkinCheck ? exam.lastSkinCheck : '';
     const region = document.getElementById('regionalAreaInput');
@@ -951,7 +1029,6 @@ function applyChartExamToDom(exam) {
 function applyChartScreeningToDom(screening) {
     const groups = (screening && screening.groups) || {};
     const fields = (screening && screening.fields) || {};
-    const sameVisit = !!(screening && screening.visitDate && screening.visitDate === todayVisitKey());
     ['canc', 'all', 'bld', 'dia', 'hea'].forEach((key) => {
         const state = groups[key] || 'unset';
         if (typeof setGroupState === 'function') setGroupState(key, state);
@@ -963,7 +1040,10 @@ function applyChartScreeningToDom(screening) {
         if (field.type === 'checkbox') el.checked = !!fields[field.id];
         else el.value = fields[field.id] != null ? fields[field.id] : '';
     });
-    screeningMarkedComplete = !!(sameVisit && screening && screening.completed);
+    const reviewedOn = screeningReviewedOn(screening);
+    const reviewedToday = !!(reviewedOn && reviewedOn === todayVisitKey());
+    screeningMarkedComplete = reviewedToday;
+    if (typeof screeningAskedThisConsult !== 'undefined' && reviewedToday) screeningAskedThisConsult = true;
     if (typeof toggleMelanomaSubFields === 'function') toggleMelanomaSubFields();
     if (typeof applyChadsFieldsFromStore === 'function') applyChadsFieldsFromStore();
     if (typeof recalculateRecall === 'function') recalculateRecall();
@@ -1022,6 +1102,8 @@ function resetScreeningAndExamForm() {
         screeningMarkedComplete = false;
         if (typeof screeningAskedThisConsult !== 'undefined') screeningAskedThisConsult = false;
         if (typeof applyNoPatientConcerns === 'function') applyNoPatientConcerns(false);
+        const genderSel = document.getElementById('chartGender');
+        if (genderSel) genderSel.value = '';
         if (typeof updateScreeningCompleteButton === 'function') updateScreeningCompleteButton();
         if (typeof collapseAllAccordions === 'function') collapseAllAccordions();
         updateScreeningOnFileHint({});
@@ -1038,7 +1120,8 @@ function applyCurrentChartToForms() {
             resetScreeningAndExamForm();
             return;
         }
-        applyChartExamToDom(chart.exam);
+        applyChartGenderToDom(chart);
+        applyChartExamToDom(chart.exam, chart);
         applyChartScreeningToDom(chart.screening);
         if (typeof applyChartAftercare === 'function') applyChartAftercare(chart.aftercare);
         if (typeof applyChartAkComparison === 'function') applyChartAkComparison(chart.akComparison);
@@ -1057,6 +1140,9 @@ function applyCurrentChartToForms() {
         applyingChartRecord = false;
     }
     if (typeof collapseAllAccordions === 'function') collapseAllAccordions();
+    if (chart && screeningRecordHasAnswers(chart.screening) && typeof setAccordionCollapsed === 'function') {
+        setAccordionCollapsed('sec-risks', false);
+    }
     if (typeof updateOutput === 'function') updateOutput();
     if (typeof updateChartChrome === 'function') updateChartChrome();
 }
@@ -1080,19 +1166,21 @@ async function saveCurrentChartFromDom(options) {
     if (!chart) return null;
     const screening = collectChartScreeningFromDom();
     const exam = collectChartExamFromDom();
-    if (screening.filled) screening.collectedAt = new Date().toISOString();
-    else screening.collectedAt = chart.screening?.collectedAt || '';
     chart.name = currentPatient.name;
     if (chart.personId) currentPatient.personId = chart.personId;
     chart.firstName = currentPatient.firstName || chart.firstName || '';
     chart.lastName = currentPatient.lastName || chart.lastName || '';
     chart.dob = currentPatient.dob;
     chart.phone = currentPatient.phone || chart.phone || '';
+    const gender = typeof normalizePatientGender === 'function'
+        ? normalizePatientGender(document.getElementById('chartGender')?.value || currentPatient.gender || chart.gender)
+        : (chart.gender || '');
+    chart.gender = gender;
+    if (typeof currentPatient !== 'undefined') currentPatient.gender = gender;
+    const fitzEl = document.getElementById('fitzpatrick');
+    if (fitzEl) chart.fitzpatrick = fitzEl.value || '';
     chart.clinician = (typeof loggedInDoctorName === 'function' && loggedInDoctorName()) || currentPatient.clinician || chart.clinician || '';
-    const previousScreening = chart.screening || {};
-    if (screening.filled || screening.completed || previousScreening.visitDate === todayVisitKey()) {
-        chart.screening = screening;
-    }
+    chart.screening = mergeStoredScreening(chart.screening || {}, screening, todayVisitKey());
     const previousExam = chart.exam || {};
     if (examFromDomIsFilled(exam) || previousExam.visitDate === todayVisitKey()) {
         chart.exam = exam;
@@ -1599,6 +1687,7 @@ async function openPatientChartWork(patient, options) {
         }
     }
     if (chart?.phone && !currentPatient.phone) currentPatient.phone = chart.phone;
+    if (chart?.gender) currentPatient.gender = typeof normalizePatientGender === 'function' ? normalizePatientGender(chart.gender) : chart.gender;
     if (chart?.firstName && !currentPatient.firstName) currentPatient.firstName = chart.firstName;
     if (chart?.lastName && !currentPatient.lastName) currentPatient.lastName = chart.lastName;
     if (typeof visitConsultType !== 'undefined') visitConsultType = '';
@@ -1750,6 +1839,7 @@ function patientFromChartOrLast(source) {
         lastName: source.lastName || '',
         dob: source.dob,
         phone: source.phone || '',
+        gender: typeof normalizePatientGender === 'function' ? normalizePatientGender(source.gender) : (source.gender || ''),
         clinician: source.clinician || '',
         chartId: source.chartId || source.id || ''
     };
@@ -2123,7 +2213,12 @@ function updateChartChrome() {
     const sub = document.getElementById('mgmtChartBannerText');
     if (sub) {
         sub.textContent = open
-            ? ([currentPatient.dob, currentPatient.phone, currentPatient.clinician].filter(Boolean).join(' · ')
+            ? ([
+                typeof patientGenderLabel === 'function' ? patientGenderLabel(currentPatient.gender) : '',
+                currentPatient.dob,
+                currentPatient.phone,
+                currentPatient.clinician
+            ].filter(Boolean).join(' · ')
                 + (typeof formatScratchpadExpiry === 'function' && formatScratchpadExpiry(currentPatient.chartId)
                     ? ' · Finished work is kept 14 days (' + formatScratchpadExpiry(currentPatient.chartId) + ').'
                     : ''))
@@ -2145,6 +2240,10 @@ if (typeof module !== 'undefined' && module.exports) {
         loginResumeMessage,
         formatResumeDay,
         isVisitSessionActive,
-        todayVisitKey
+        todayVisitKey,
+        chartFitzpatrickValue,
+        screeningReviewedOn,
+        screeningRecordHasAnswers,
+        mergeStoredScreening
     };
 }

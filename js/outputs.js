@@ -60,13 +60,16 @@ function resolveExamScopeForNote() {
     let fitz = document.getElementById('fitzpatrick')?.value || '';
     let lastCheck = document.getElementById('lastSkinCheck')?.value || '';
     if (!raw || !fitz || !lastCheck) {
-        const exam = (typeof currentManagedChart === 'function' ? currentManagedChart()?.exam : null) || {};
+        const chart = typeof currentManagedChart === 'function' ? currentManagedChart() : null;
+        const exam = chart?.exam || {};
         const sameVisit = !exam.visitDate
             || (typeof todayVisitKey === 'function' && exam.visitDate === todayVisitKey());
+        if (!fitz) {
+            fitz = typeof chartFitzpatrickValue === 'function' ? chartFitzpatrickValue(chart) : (exam.fitzpatrick || '');
+        }
         if (sameVisit) {
             if (!raw) raw = exam.scope || '';
             if (!regionalArea) regionalArea = String(exam.regionalArea || '').trim();
-            if (!fitz) fitz = exam.fitzpatrick || '';
             if (!lastCheck) lastCheck = exam.lastSkinCheck || '';
         }
     }
@@ -216,7 +219,7 @@ function generateEMRNotePlainText(options) {
     const fitz = examScope?.fitz || document.getElementById('fitzpatrick')?.value || '';
     const lastCheck = examScope?.lastCheck || document.getElementById('lastSkinCheck')?.value || '';
     const smsLabel = typeof smsNormalResultsConsentLabel === 'function' ? smsNormalResultsConsentLabel() : '';
-    const hasScopeBlock = !!(scopeVal || fitz || lastCheck || smsLabel);
+    const hasScopeBlock = !!(scopeVal || lastCheck || smsLabel || (faceToFace && fitz));
 
     const title = remote
         ? (consultLabel === 'Phone consult'

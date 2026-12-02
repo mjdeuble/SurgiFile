@@ -1439,6 +1439,8 @@ function startProcedureSession() {
         renderProcedureWorkspace();
         return;
     }
+    const riskNotice = typeof screeningProcedureNotice === 'function' ? screeningProcedureNotice() : '';
+    if (riskNotice) showToast(riskNotice);
     const start = async () => {
         procedureSession.started = true;
         procedureSession.startedAt = new Date().toISOString();
@@ -1950,6 +1952,8 @@ function renderProcedureWorkspace() {
         } else {
             hint.textContent = 'Selected lesions are ready. Start procedure to record events and change sutures if needed. Copy IEMR, reception, and billing at Finalise visit.';
         }
+        const riskNotice = typeof screeningProcedureNotice === 'function' ? screeningProcedureNotice() : '';
+        if (riskNotice) hint.textContent = hint.textContent + ' ' + riskNotice;
     }
     if (btn) {
         if (procedureSession.started) {

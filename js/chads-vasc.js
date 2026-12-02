@@ -206,7 +206,28 @@ function writeChadsHiddenFields() {
     };
     setVal('chadsDrug', document.querySelector('input[name="chadsDrug"]:checked')?.value || 'rivaroxaban');
     setVal('chadsIndication', document.querySelector('input[name="chadsIndication"]:checked')?.value || 'af');
-    setVal('chadsSex', document.querySelector('input[name="chadsSex"]:checked')?.value || '');
+    const selectedSex = document.querySelector('input[name="chadsSex"]:checked');
+    const sex = selectedSex && selectedSex.dataset.prefilled === '1'
+        ? (document.getElementById('chadsSex')?.value || '')
+        : (selectedSex?.value || '');
+    setVal('chadsSex', sex);
+}
+
+function applyChadsSexFromPatientGender() {
+    const hidden = document.getElementById('chadsSex')?.value || '';
+    const selected = document.querySelector('input[name="chadsSex"]:checked');
+    if (hidden || (selected && selected.dataset.prefilled !== '1')) return;
+    const gender = typeof normalizePatientGender === 'function'
+        ? normalizePatientGender(
+            (typeof currentPatient !== 'undefined' && currentPatient?.gender)
+            || document.getElementById('chartGender')?.value
+            || ''
+        )
+        : '';
+    if (gender !== 'male' && gender !== 'female') return;
+    applyChadsRadioGroup('chadsSex', gender);
+    const radio = document.querySelector('input[name="chadsSex"]:checked');
+    if (radio) radio.dataset.prefilled = '1';
 }
 
 function applyChadsRadioGroup(name, value) {
@@ -251,7 +272,10 @@ function syncChadsVascUi() {
     const onDoac = !!document.getElementById('bldDOAC')?.checked;
     const panel = document.getElementById('chadsVascPanel');
     if (panel) panel.classList.toggle('hidden', !onDoac);
-    if (onDoac) prefillChadsDiabetes();
+    if (onDoac) {
+        prefillChadsDiabetes();
+        applyChadsSexFromPatientGender();
+    }
     const ageEl = document.getElementById('chadsAgeDisplay');
     if (ageEl) {
         const age = parseChadsAgeFromDob(chadsPatientDob());
@@ -284,6 +308,7 @@ function syncChadsConsentCard() {
 }
 
 function onChadsVascChange() {
+    document.querySelectorAll('input[name="chadsSex"]').forEach((el) => { delete el.dataset.prefilled; });
     writeChadsHiddenFields();
     syncChadsVascUi();
     if (typeof updateOutput === 'function') updateOutput();

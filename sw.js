@@ -1,4 +1,4 @@
-const CACHE_VERSION = '230';
+const CACHE_VERSION = '231';
 const CACHE_NAME = 'dermrecord-v' + CACHE_VERSION;
 const CACHE_QUERY = '?v=' + CACHE_VERSION;
 

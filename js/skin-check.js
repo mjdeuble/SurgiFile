@@ -509,8 +509,27 @@ function renderPatientConcerns() {
     `).join('');
 }
 
+function markScreeningReviewStale() {
+    if (typeof applyingChartRecord !== 'undefined' && applyingChartRecord) return;
+    if (typeof screeningMarkedComplete !== 'undefined') screeningMarkedComplete = false;
+    if (typeof screeningAskedThisConsult !== 'undefined') screeningAskedThisConsult = false;
+    if (typeof updateScreeningOnFileHint === 'function') {
+        const stored = typeof currentManagedChart === 'function' ? currentManagedChart()?.screening : null;
+        updateScreeningOnFileHint(stored || {});
+    }
+    if (typeof updateScreeningCompleteButton === 'function') updateScreeningCompleteButton();
+}
+
+function bindScreeningAnswerEdits() {
+    const root = document.getElementById('sec-risks');
+    if (!root || root.dataset.reviewEditBound === '1') return;
+    root.dataset.reviewEditBound = '1';
+    root.addEventListener('change', () => markScreeningReviewStale());
+}
+
 function setGroupState(grpKey, state) {
     groupStates[grpKey] = state;
+    markScreeningReviewStale();
     
     const btnNo = document.getElementById(`grp-${grpKey}-no`);
     const btnYes = document.getElementById(`grp-${grpKey}-yes`);
@@ -542,7 +561,7 @@ function updateScreeningCompleteButton() {
     if (!btn) return;
     const ready = screeningGroupsComplete() && isSection1RiskComplete();
     btn.disabled = !ready;
-    btn.textContent = screeningMarkedComplete ? 'Screening complete' : 'Complete screening';
+    btn.textContent = screeningMarkedComplete ? 'Reviewed today' : 'Review for today';
     btn.className = ready
         ? 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow cursor-pointer'
         : 'px-4 py-2 bg-slate-300 text-slate-500 font-bold text-xs rounded-lg cursor-not-allowed';
@@ -570,7 +589,7 @@ function completeRiskScreening() {
     if (typeof collapseExamSectionWhenComplete === 'function') collapseExamSectionWhenComplete('sec-risks');
     updateOutput();
     if (typeof scheduleChartSave === 'function') scheduleChartSave();
-    showToast('Pre-procedural risk screening complete.');
+    showToast('Risk factors reviewed for today.');
 }
 
 function setAllGroupedRisksNo() {

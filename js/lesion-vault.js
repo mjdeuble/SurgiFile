@@ -2744,6 +2744,22 @@ function bindChartPatientIdentityFields() {
     }
 }
 
+function normalizePatientGender(value) {
+    const raw = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (raw === 'female' || raw === 'f') return 'female';
+    if (raw === 'male' || raw === 'm') return 'male';
+    if (raw === 'not_stated' || raw === 'notstated' || raw === 'unspecified') return 'not_stated';
+    return '';
+}
+
+function patientGenderLabel(value) {
+    const gender = normalizePatientGender(value);
+    if (gender === 'female') return 'Female';
+    if (gender === 'male') return 'Male';
+    if (gender === 'not_stated') return 'Not stated';
+    return '';
+}
+
 function patientIdentityFromRecord(source) {
     const firstName = String(source?.firstName || '').trim();
     const lastName = String(source?.lastName || '').trim();
@@ -2755,6 +2771,7 @@ function patientIdentityFromRecord(source) {
         lastName: lastName || split.lastName,
         dob: String(source?.dob || source?.patientDob || '').trim(),
         phone: String(source?.phone || source?.patientPhone || '').trim(),
+        gender: normalizePatientGender(source?.gender),
         clinician: String(source?.clinician || '').trim(),
         chartId: source?.chartId || patientChartId(name, source?.dob || source?.patientDob)
     };
@@ -2879,7 +2896,12 @@ function updateHeaderPatient() {
     if (nameEl) nameEl.textContent = hasCurrentPatient() ? currentPatient.name : 'No chart open';
     if (dobEl) {
         dobEl.textContent = hasCurrentPatient()
-            ? [currentPatient.dob, currentPatient.phone, currentPatient.clinician].filter(Boolean).join(' · ')
+            ? [
+                typeof patientGenderLabel === 'function' ? patientGenderLabel(currentPatient.gender) : '',
+                currentPatient.dob,
+                currentPatient.phone,
+                currentPatient.clinician
+            ].filter(Boolean).join(' · ')
             : 'Search to open a chart';
     }
     if (typeof syncOpenChartSearchGate === 'function') syncOpenChartSearchGate();
@@ -2919,6 +2941,7 @@ function setCurrentPatient(patient, options) {
         lastName: identity.lastName,
         dob,
         phone: identity.phone,
+        gender: identity.gender || (typeof normalizePatientGender === 'function' ? normalizePatientGender(chart?.gender) : ''),
         clinician,
         chartId,
         personId: String(patient?.personId || chart?.personId || '').trim()
@@ -3210,6 +3233,8 @@ function openAddPatientModal() {
     if (typeof fillChartPatientDobFields === 'function') fillChartPatientDobFields('');
     else if (dobEl) dobEl.value = '';
     if (phoneEl) phoneEl.value = '';
+    const genderEl = document.getElementById('chartPatientGender');
+    if (genderEl) genderEl.value = '';
     const addConsult = document.getElementById('chartPatientConsultBilling');
     const addBiopsy = document.getElementById('chartPatientBiopsyBilling');
     if (addConsult) addConsult.value = typeof DEFAULT_CONSULT_BILLING !== 'undefined' ? DEFAULT_CONSULT_BILLING : 'Private Bill';
@@ -3275,7 +3300,10 @@ async function submitAddPatientModal() {
     const billing = typeof readAddPatientBilling === 'function'
         ? readAddPatientBilling()
         : { consultBilling: 'Private Bill', biopsyBilling: '$20 OOP per biopsy (Item 30071)' };
-    const patient = { name, firstName, lastName, dob, phone, clinician, ...billing };
+    const gender = typeof normalizePatientGender === 'function'
+        ? normalizePatientGender(document.getElementById('chartPatientGender')?.value || '')
+        : '';
+    const patient = { name, firstName, lastName, dob, phone, gender, clinician, ...billing };
     const finish = async () => {
         closePatientModal();
         if (typeof openPatientChart === 'function') {
@@ -4376,6 +4404,9 @@ function reviewLesionChartMismatches(input) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+        normalizePatientGender,
+        patientGenderLabel,
+        patientIdentityFromRecord,
         DEFAULT_CLINIC_TIME_ZONE,
         isValidIanaTimeZone,
         normalizeClinicTimeZone,

@@ -103,6 +103,7 @@ async function clearFurtherActionDateFromInspector() {
 }
 
 function initManagementModule() {
+    if (typeof bindScreeningAnswerEdits === 'function') bindScreeningAnswerEdits();
     bindSavedVaultQueueClicks();
     bindProcessBillingClaimChips();
     renderManagedLesions();

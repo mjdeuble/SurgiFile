@@ -777,6 +777,13 @@ function syncChartVisitTreeStatus() {
         const key = id === 'navVisitScope' ? 'scope' : (id === 'navVisitConcerns' ? 'concerns' : 'risks');
         btn.classList.toggle('is-complete', !!done);
         btn.classList.toggle('is-incomplete', !done);
+        if (id === 'navVisitRisks') {
+            const site = btn.querySelector('.chart-tree-node-site');
+            const onFile = typeof screeningRecordHasAnswers === 'function'
+                && typeof currentManagedChart === 'function'
+                && screeningRecordHasAnswers(currentManagedChart()?.screening);
+            if (site) site.textContent = (!done && onFile) ? 'Risk screening · on file' : 'Risk screening';
+        }
         btn.classList.toggle('is-selected', selectedVisitSection === key);
         btn.classList.toggle('is-locked', !unlocked);
         btn.setAttribute('aria-selected', selectedVisitSection === key ? 'true' : 'false');
