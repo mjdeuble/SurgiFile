@@ -2777,6 +2777,61 @@ function patientIdentityFromRecord(source) {
     };
 }
 
+function planPatientIdentityEdit(source, next) {
+    const chart = source && source.chart;
+    if (!chart || !chart.id) return { ok: false, error: 'Open a chart before editing the patient.' };
+    const firstName = String(next?.firstName || '').trim();
+    const lastName = String(next?.lastName || '').trim();
+    const name = composePatientName(firstName, lastName);
+    const dob = String(next?.dob || '').trim();
+    const phone = String(next?.phone || '').trim();
+    const gender = normalizePatientGender(next?.gender);
+    const fitzpatrick = String(next?.fitzpatrick != null ? next.fitzpatrick : (chart.fitzpatrick || '')).trim();
+    const consultBilling = String(next?.consultBilling || chart.consultBilling || '').trim();
+    const biopsyBilling = String(next?.biopsyBilling || chart.biopsyBilling || '').trim();
+    if (!firstName || !lastName) return { ok: false, error: 'Enter first name and last name.' };
+    const newId = patientChartId(name, dob);
+    if (!newId) return { ok: false, error: 'Date of birth needs digits so the chart can be identified.' };
+    if (normalizePhoneDigits(phone).length < 8) return { ok: false, error: 'Enter a phone number so reception can contact the patient.' };
+    const oldId = String(chart.id);
+    const collision = (source.charts || []).some((item) => item && String(item.id) === newId && String(item.id) !== oldId);
+    if (collision) return { ok: false, error: 'Another chart already uses that name and date of birth.' };
+    const stamp = (item) => {
+        if (!item || String(item.chartId || '') !== oldId) return item;
+        const copy = { ...item, chartId: newId, patientName: name, patientDob: dob };
+        if (Object.prototype.hasOwnProperty.call(item, 'patientPhone') || Object.prototype.hasOwnProperty.call(item, 'phone')) {
+            if (Object.prototype.hasOwnProperty.call(item, 'patientPhone')) copy.patientPhone = phone;
+            if (Object.prototype.hasOwnProperty.call(item, 'phone')) copy.phone = phone;
+        } else if (item.patientPhone || item.phone) {
+            copy.patientPhone = phone;
+        }
+        return copy;
+    };
+    return {
+        ok: true,
+        oldId,
+        newId,
+        chartIdChanged: newId !== oldId,
+        chart: {
+            ...chart,
+            id: newId,
+            name,
+            firstName,
+            lastName,
+            dob,
+            phone,
+            gender,
+            fitzpatrick,
+            consultBilling,
+            biopsyBilling
+        },
+        lesions: (source.lesions || []).map(stamp),
+        bills: (source.bills || []).map(stamp),
+        notes: (source.notes || []).map(stamp),
+        consents: (source.consents || []).map(stamp)
+    };
+}
+
 function sessionPatientSnapshot() {
     const clinician = (typeof loggedInDoctorName === 'function' && loggedInDoctorName()) || '';
     const openChart = typeof currentManagedChart === 'function' ? currentManagedChart() : null;
@@ -3214,6 +3269,192 @@ async function openKnownPatientByIndex(idx) {
     else setCurrentPatient(known);
 }
 
+let patientModalMode = 'add';
+
+function setPatientModalMode(mode) {
+    patientModalMode = mode === 'edit' ? 'edit' : 'add';
+    const editing = patientModalMode === 'edit';
+    const title = document.getElementById('patientModalTitle');
+    const subtitle = document.getElementById('patientModalSubtitle');
+    const submit = document.getElementById('patientModalSubmit');
+    const fitz = document.getElementById('chartPatientFitzpatrickWrap');
+    if (title) title.textContent = editing ? 'Edit patient' : 'Add new patient';
+    if (subtitle) {
+        subtitle.textContent = editing
+            ? 'Updates this chart. A new name or date of birth keeps the same lesions on the chart.'
+            : 'Creates a new encrypted chart. The logged-in doctor is attached automatically.';
+    }
+    if (submit) submit.textContent = editing ? 'Save patient' : 'Create chart and open';
+    if (fitz) fitz.classList.toggle('hidden', !editing);
+}
+
+function openEditPatientModal() {
+    if (typeof hasCurrentPatient !== 'function' || !hasCurrentPatient()) {
+        showToast('Open a chart before editing the patient.');
+        return;
+    }
+    const chart = typeof currentManagedChart === 'function' ? currentManagedChart() : null;
+    const patient = chart || currentPatient;
+    setPatientModalMode('edit');
+    if (typeof bindChartPatientIdentityFields === 'function') bindChartPatientIdentityFields();
+    const firstEl = document.getElementById('chartPatientFirstName');
+    const lastEl = document.getElementById('chartPatientLastName');
+    if (firstEl) firstEl.value = patient.firstName || splitPatientName(patient.name || patient.patientName).firstName;
+    if (lastEl) lastEl.value = patient.lastName || splitPatientName(patient.name || patient.patientName).lastName;
+    if (typeof fillChartPatientDobFields === 'function') fillChartPatientDobFields(patient.dob || '');
+    const phoneEl = document.getElementById('chartPatientPhone');
+    if (phoneEl) phoneEl.value = patient.phone || '';
+    const genderEl = document.getElementById('chartPatientGender');
+    if (genderEl) genderEl.value = typeof normalizePatientGender === 'function' ? normalizePatientGender(patient.gender) : '';
+    const fitzEl = document.getElementById('chartPatientFitzpatrick');
+    if (fitzEl) fitzEl.value = typeof chartFitzpatrickValue === 'function' ? chartFitzpatrickValue(chart || patient) : (patient.fitzpatrick || '');
+    const consult = document.getElementById('chartPatientConsultBilling');
+    const biopsy = document.getElementById('chartPatientBiopsyBilling');
+    if (consult) consult.value = patient.consultBilling || (typeof DEFAULT_CONSULT_BILLING !== 'undefined' ? DEFAULT_CONSULT_BILLING : 'Private Bill');
+    if (biopsy) biopsy.value = patient.biopsyBilling || (typeof DEFAULT_BIOPSY_BILLING !== 'undefined' ? DEFAULT_BIOPSY_BILLING : '$20 OOP per biopsy (Item 30071)');
+    const modal = document.getElementById('patientModal');
+    if (modal) modal.classList.remove('hidden');
+    if (firstEl) firstEl.focus();
+}
+
+async function applyPatientIdentityEdit(planned) {
+    if (!planned || !planned.ok) return;
+    const oldId = planned.oldId;
+    if (typeof managedCharts !== 'undefined') {
+        managedCharts = managedCharts.filter((item) => String(item.id) !== oldId);
+    }
+    if (typeof saveManagedChartRecord === 'function') await saveManagedChartRecord(planned.chart);
+    const changedItems = (items) => (items || []).filter((item) => item && String(item.chartId) === planned.newId);
+    if (typeof managedLesions !== 'undefined') {
+        const nextLesions = [];
+        (managedLesions || []).forEach((item) => {
+            const updated = (planned.lesions || []).find((row) => row && String(row.id) === String(item.id));
+            nextLesions.push(updated || item);
+        });
+        managedLesions = nextLesions;
+    }
+    if (typeof managedBillings !== 'undefined') {
+        managedBillings = (managedBillings || []).map((item) => {
+            const updated = (planned.bills || []).find((row) => row && String(row.id) === String(item.id));
+            return updated || item;
+        });
+    }
+    if (typeof managedVisitNotes !== 'undefined') {
+        managedVisitNotes = (managedVisitNotes || []).map((item) => {
+            const updated = (planned.notes || []).find((row) => row && String(row.id) === String(item.id));
+            return updated || item;
+        });
+    }
+    if (typeof managedConsents !== 'undefined') {
+        managedConsents = (managedConsents || []).map((item) => {
+            const updated = (planned.consents || []).find((row) => row && String(row.id) === String(item.id));
+            return updated || item;
+        });
+    }
+    for (const lesion of changedItems(planned.lesions)) {
+        if (typeof writeManagedLesion === 'function') await writeManagedLesion(lesion);
+    }
+    for (const bill of changedItems(planned.bills)) {
+        if (typeof writeManagedBilling === 'function') await writeManagedBilling(bill);
+    }
+    for (const note of changedItems(planned.notes)) {
+        if (typeof writeManagedVisitNote === 'function') await writeManagedVisitNote(note);
+    }
+    for (const doc of changedItems(planned.consents)) {
+        if (typeof writeManagedConsentDoc === 'function') await writeManagedConsentDoc(doc);
+    }
+    if (planned.chartIdChanged && typeof deleteManagedChartFile === 'function') {
+        await deleteManagedChartFile({ id: oldId });
+    }
+    if (typeof currentPatient !== 'undefined' && currentPatient && String(currentPatient.chartId || '') === oldId) {
+        currentPatient = {
+            ...currentPatient,
+            name: planned.chart.name,
+            firstName: planned.chart.firstName,
+            lastName: planned.chart.lastName,
+            dob: planned.chart.dob,
+            phone: planned.chart.phone,
+            gender: planned.chart.gender,
+            chartId: planned.chart.id,
+            personId: planned.chart.personId || currentPatient.personId || ''
+        };
+        if (typeof lesions !== 'undefined' && Array.isArray(lesions)) {
+            lesions.forEach((lesion) => {
+                if (!lesion) return;
+                lesion.chartId = planned.chart.id;
+                lesion.patientName = planned.chart.name;
+                lesion.patientDob = planned.chart.dob;
+                lesion.patientPhone = planned.chart.phone;
+            });
+        }
+    }
+    if (typeof applyChartExamToDom === 'function') {
+        const exam = planned.chart.exam || {};
+        applyChartExamToDom(exam, planned.chart);
+    }
+    if (typeof applyPatientBillingToDom === 'function') applyPatientBillingToDom(planned.chart);
+    if (typeof applyChadsSexFromPatientGender === 'function') applyChadsSexFromPatientGender();
+    if (typeof applyCurrentPatientToForms === 'function') applyCurrentPatientToForms();
+    if (typeof updateHeaderPatient === 'function') updateHeaderPatient();
+    if (typeof updateChartChrome === 'function') updateChartChrome();
+    if (typeof rememberLastPatient === 'function') rememberLastPatient();
+    if (typeof renderManagedLesions === 'function') renderManagedLesions();
+}
+
+async function submitEditPatientModal() {
+    const chart = typeof currentManagedChart === 'function' ? currentManagedChart() : null;
+    if (!chart) {
+        showToast('Open a chart before editing the patient.');
+        return;
+    }
+    const firstName = document.getElementById('chartPatientFirstName')?.value.trim() || '';
+    const lastName = document.getElementById('chartPatientLastName')?.value.trim() || '';
+    const dob = typeof readChartPatientDobFields === 'function'
+        ? readChartPatientDobFields()
+        : (document.getElementById('chartPatientDob')?.value.trim() || '');
+    const phone = typeof formatAuPhoneDisplay === 'function'
+        ? formatAuPhoneDisplay(document.getElementById('chartPatientPhone')?.value || '')
+        : (document.getElementById('chartPatientPhone')?.value.trim() || '');
+    const phoneEl = document.getElementById('chartPatientPhone');
+    if (phoneEl) phoneEl.value = phone;
+    const billing = typeof readAddPatientBilling === 'function'
+        ? readAddPatientBilling()
+        : {};
+    const planned = planPatientIdentityEdit({
+        chart,
+        charts: typeof managedCharts !== 'undefined' ? managedCharts : [],
+        lesions: typeof managedLesions !== 'undefined' ? managedLesions : [],
+        bills: typeof managedBillings !== 'undefined' ? managedBillings : [],
+        notes: typeof managedVisitNotes !== 'undefined' ? managedVisitNotes : [],
+        consents: typeof managedConsents !== 'undefined' ? managedConsents : []
+    }, {
+        firstName,
+        lastName,
+        dob,
+        phone,
+        gender: document.getElementById('chartPatientGender')?.value || '',
+        fitzpatrick: document.getElementById('chartPatientFitzpatrick')?.value || '',
+        consultBilling: billing.consultBilling,
+        biopsyBilling: billing.biopsyBilling
+    });
+    if (!planned.ok) {
+        showToast(planned.error || 'Could not save the patient.');
+        return;
+    }
+    const finish = async () => {
+        await applyPatientIdentityEdit(planned);
+        closePatientModal();
+        showToast('Patient details saved.');
+    };
+    if (typeof runBusyAction === 'function') {
+        return runBusyAction('Saving patient…', finish, {
+            button: document.getElementById('patientModalSubmit'),
+            buttonText: 'Saving…'
+        });
+    }
+    return finish();
+}
+
 function openAddPatientModal() {
     if (typeof blockAddPatientWhileVisitActive === 'function' && blockAddPatientWhileVisitActive()) {
         return;
@@ -3222,6 +3463,7 @@ function openAddPatientModal() {
         showToast('Sign in with a user that has a full doctor name. Charts attach to that doctor automatically.');
         return;
     }
+    setPatientModalMode('add');
     const modal = document.getElementById('patientModal');
     const firstEl = document.getElementById('chartPatientFirstName');
     const lastEl = document.getElementById('chartPatientLastName');
@@ -3235,6 +3477,8 @@ function openAddPatientModal() {
     if (phoneEl) phoneEl.value = '';
     const genderEl = document.getElementById('chartPatientGender');
     if (genderEl) genderEl.value = '';
+    const fitzEl = document.getElementById('chartPatientFitzpatrick');
+    if (fitzEl) fitzEl.value = '';
     const addConsult = document.getElementById('chartPatientConsultBilling');
     const addBiopsy = document.getElementById('chartPatientBiopsyBilling');
     if (addConsult) addConsult.value = typeof DEFAULT_CONSULT_BILLING !== 'undefined' ? DEFAULT_CONSULT_BILLING : 'Private Bill';
@@ -3257,6 +3501,7 @@ function closePatientModal() {
 }
 
 async function submitAddPatientModal() {
+    if (patientModalMode === 'edit') return submitEditPatientModal();
     if (typeof isAppBusy === 'function' && isAppBusy()) {
         if (typeof showToast === 'function') showToast('Wait until the current action finishes.');
         return;
@@ -4210,21 +4455,19 @@ function checkerRecordIsVisitNote(record) {
     ));
 }
 
+function checkerRecordKeepMs(record) {
+    if (typeof clinicDataKeepSettings === 'function') return clinicDataKeepSettings().ms;
+    if (checkerRecordIsVisitNote(record) && typeof visitNoteKeepMs === 'function') return visitNoteKeepMs();
+    if (typeof consentKeepMs === 'function') return consentKeepMs();
+    return 14 * 24 * 60 * 60 * 1000;
+}
+
 function checkerRecordIsCurrent(record, now) {
-    const expiry = Date.parse(record?.expiresAt || '');
-    let until = Number.isNaN(expiry) ? NaN : expiry;
-    if (checkerRecordIsVisitNote(record)) {
-        const created = Date.parse(record?.createdAt || '');
-        const keepMs = typeof VISIT_NOTE_TTL_MS === 'number' ? VISIT_NOTE_TTL_MS : (45 * 24 * 60 * 60 * 1000);
-        if (!Number.isNaN(created)) {
-            const fromCreated = created + keepMs;
-            if (Number.isNaN(until) || fromCreated > until) until = fromCreated;
-        }
-    }
-    if (!Number.isNaN(until)) return until > now;
     const created = Date.parse(record?.createdAt || '');
-    if (Number.isNaN(created)) return false;
-    return created + (7 * 24 * 60 * 60 * 1000) > now;
+    if (!Number.isNaN(created)) return created + checkerRecordKeepMs(record) > now;
+    const expiry = Date.parse(record?.expiresAt || '');
+    if (!Number.isNaN(expiry)) return expiry > now;
+    return false;
 }
 
 function checkerTextMentionsLesion(text, lesion) {
@@ -4407,6 +4650,7 @@ if (typeof module !== 'undefined' && module.exports) {
         normalizePatientGender,
         patientGenderLabel,
         patientIdentityFromRecord,
+        planPatientIdentityEdit,
         DEFAULT_CLINIC_TIME_ZONE,
         isValidIanaTimeZone,
         normalizeClinicTimeZone,

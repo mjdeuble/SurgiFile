@@ -31,6 +31,7 @@ function emptyClinicProfile() {
         histoWaitOrangeDays: DEFAULT_HISTO_WAIT_ORANGE_DAYS,
         idleLockEnabled: true,
         idleLockMinutes: DEFAULT_IDLE_LOCK_MINUTES,
+        dataKeepDays: DEFAULT_DATA_KEEP_DAYS,
         timeZone: 'Australia/Brisbane',
         updatedAt: ''
     };
@@ -38,6 +39,24 @@ function emptyClinicProfile() {
 
 const DEFAULT_IDLE_LOCK_MINUTES = 15;
 const MAX_IDLE_LOCK_MINUTES = 240;
+const DEFAULT_DATA_KEEP_DAYS = 14;
+const MAX_DATA_KEEP_DAYS = 365;
+
+function clinicDataKeepSettings(src) {
+    const p = src || (typeof clinicProfile !== 'undefined' ? clinicProfile : null) || {};
+    let days = Math.round(Number(p.dataKeepDays));
+    if (!Number.isFinite(days)) days = DEFAULT_DATA_KEEP_DAYS;
+    days = Math.min(MAX_DATA_KEEP_DAYS, Math.max(1, days));
+    return {
+        days,
+        ms: days * 24 * 60 * 60 * 1000
+    };
+}
+
+function clinicDataKeepPhrase(src) {
+    const days = clinicDataKeepSettings(src).days;
+    return days + (days === 1 ? ' day' : ' days');
+}
 
 function clinicIdleLockSettings(src) {
     const p = src || (typeof clinicProfile !== 'undefined' ? clinicProfile : null) || {};
@@ -132,6 +151,7 @@ async function loadClinicProfile() {
             histoWaitOrangeDays: wait.orange,
             idleLockEnabled: clinicIdleLockSettings(data).enabled,
             idleLockMinutes: clinicIdleLockSettings(data).minutes,
+            dataKeepDays: clinicDataKeepSettings(data).days,
             timeZone: clinicTimeZone(data)
         };
     } catch (err) {
@@ -162,6 +182,7 @@ async function saveClinicProfile(profile) {
     const idle = clinicIdleLockSettings(next);
     next.idleLockEnabled = idle.enabled;
     next.idleLockMinutes = idle.minutes;
+    next.dataKeepDays = clinicDataKeepSettings(next).days;
     next.timeZone = clinicTimeZone(next);
     await writeTextFile(vaultRootHandle, clinicProfileFileName(), JSON.stringify(next, null, 2));
     clinicProfile = next;
@@ -365,6 +386,7 @@ function fillClinicProfileSettingsFields() {
     const lock = document.getElementById('clinicIdleLockEnabled');
     if (lock) lock.checked = idle.enabled;
     fill('clinicIdleLockMinutes', String(idle.minutes));
+    fill('clinicDataKeepDays', String(clinicDataKeepSettings().days));
     if (typeof syncIdleLockMinutesField === 'function') syncIdleLockMinutesField();
     const zone = clinicTimeZone();
     const select = document.getElementById('clinicTimeZone');
@@ -489,12 +511,15 @@ async function saveClinicProfileFromModal() {
                 histoWaitOrangeDays: document.getElementById('clinicHistoWaitOrangeDays')?.value,
                 idleLockEnabled: !!document.getElementById('clinicIdleLockEnabled')?.checked,
                 idleLockMinutes: document.getElementById('clinicIdleLockMinutes')?.value,
+                dataKeepDays: document.getElementById('clinicDataKeepDays')?.value,
                 timeZone: zonePick.zone
             });
             if (typeof fillClinicProfileSettingsFields === 'function') fillClinicProfileSettingsFields();
             if (typeof startVaultIdleLock === 'function' && typeof isVaultLoggedIn === 'function' && isVaultLoggedIn()) {
                 startVaultIdleLock();
             }
+            if (typeof updateChartChrome === 'function') updateChartChrome();
+            if (typeof renderManagedLesions === 'function') renderManagedLesions();
             if (typeof renderChartLesionTree === 'function') renderChartLesionTree();
             if (typeof renderPracticeTree === 'function') renderPracticeTree();
             if (progress) progress('Clinic details saved', 1);
@@ -534,7 +559,11 @@ if (typeof module !== 'undefined' && module.exports) {
         emptyClinicProfile,
         clinicTimeZone,
         clinicIdleLockSettings,
+        clinicDataKeepSettings,
+        clinicDataKeepPhrase,
         DEFAULT_IDLE_LOCK_MINUTES,
-        MAX_IDLE_LOCK_MINUTES
+        MAX_IDLE_LOCK_MINUTES,
+        DEFAULT_DATA_KEEP_DAYS,
+        MAX_DATA_KEEP_DAYS
     };
 }

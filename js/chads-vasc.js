@@ -218,11 +218,7 @@ function applyChadsSexFromPatientGender() {
     const selected = document.querySelector('input[name="chadsSex"]:checked');
     if (hidden || (selected && selected.dataset.prefilled !== '1')) return;
     const gender = typeof normalizePatientGender === 'function'
-        ? normalizePatientGender(
-            (typeof currentPatient !== 'undefined' && currentPatient?.gender)
-            || document.getElementById('chartGender')?.value
-            || ''
-        )
+        ? normalizePatientGender((typeof currentPatient !== 'undefined' && currentPatient?.gender) || '')
         : '';
     if (gender !== 'male' && gender !== 'female') return;
     applyChadsRadioGroup('chadsSex', gender);

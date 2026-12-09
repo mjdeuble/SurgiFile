@@ -523,7 +523,7 @@ function renderPracticeBillingInspector(key) {
     const hint = key === 'confirmed'
         ? 'Ready for the practice manager. Print this list, then mark items processed once they have been entered.'
         : (key === 'processed'
-            ? 'Entered by the practice manager. Kept 14 days, then deleted.'
+            ? 'Entered by the practice manager. Kept ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + ', then deleted.'
             : 'Confirm item numbers here; they move to Confirmed billings for the practice manager.');
     const renderCard = key === 'confirmed' && typeof renderConfirmedBillingCard === 'function'
         ? renderConfirmedBillingCard
@@ -597,7 +597,7 @@ function renderPracticeTree() {
         const groups = groupPracticeDocuments(docs);
         const selectedKey = selectedPracticeDoc ? practiceDocKey(selectedPracticeDoc) : '';
         if (!groups.length) {
-            list.innerHTML = '<p class="chart-tree-empty">No saved notes in the last 45 days.</p>';
+            list.innerHTML = '<p class="chart-tree-empty">No saved notes in the last ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + '.</p>';
             if (status) status.textContent = 'No saved notes';
             return 0;
         }
@@ -2854,7 +2854,7 @@ function renderChartLesionInspector(options) {
         inspectorRenderedLesionId = doc ? practiceDocKey(doc) : '';
         inspectorRenderedMode = 'practice-doc';
         if (!doc) {
-            slot.innerHTML = '<div class="chart-inspector-empty">No saved notes in the last 45 days.</div>';
+            slot.innerHTML = '<div class="chart-inspector-empty">No saved notes in the last ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + '.</div>';
             return;
         }
         renderPracticeDocumentInspector(doc);

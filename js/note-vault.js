@@ -1,7 +1,13 @@
-/* Encrypted visit note snapshots: consult and procedure text, labelled by patient and time. Kept 45 days from the day they were written. */
+/* Encrypted visit note snapshots: consult and procedure text, labelled by patient and time.
+   Kept for the clinic data-keep setting (14 days unless Clinic settings says otherwise). */
 
-const VISIT_NOTE_TTL_MS = 45 * 24 * 60 * 60 * 1000;
+const VISIT_NOTE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 let visitNoteSaveTimer = null;
+
+function visitNoteKeepMs() {
+    if (typeof clinicDataKeepSettings === 'function') return clinicDataKeepSettings().ms;
+    return VISIT_NOTE_TTL_MS;
+}
 
 function visitNoteFileName() {
     return typeof newOpaqueEncFileName === 'function'
@@ -12,12 +18,12 @@ function visitNoteFileName() {
 function visitNoteExpiresAt(fromIso) {
     const t = Date.parse(fromIso);
     const start = Number.isNaN(t) ? Date.now() : t;
-    return new Date(start + VISIT_NOTE_TTL_MS).toISOString();
+    return new Date(start + visitNoteKeepMs()).toISOString();
 }
 
 function visitNoteKeptUntilMs(note) {
     const created = Date.parse(note?.createdAt || '');
-    if (!Number.isNaN(created)) return created + VISIT_NOTE_TTL_MS;
+    if (!Number.isNaN(created)) return created + visitNoteKeepMs();
     const expiry = Date.parse(note?.expiresAt || '');
     return Number.isNaN(expiry) ? NaN : expiry;
 }
@@ -31,7 +37,7 @@ function visitNoteIsExpired(note, nowMs) {
 function extendVisitNoteRetention(note) {
     const created = Date.parse(note?.createdAt || '');
     if (!note || Number.isNaN(created)) return false;
-    const until = created + VISIT_NOTE_TTL_MS;
+    const until = created + visitNoteKeepMs();
     const expiry = Date.parse(note.expiresAt || '');
     if (!Number.isNaN(expiry) && expiry >= until) return false;
     note.expiresAt = new Date(until).toISOString();
@@ -347,7 +353,7 @@ function persistCopiedIemrNote(text) {
 
 function visitNoteDaysLeft(note) {
     const expiry = visitNoteKeptUntilMs(note);
-    if (Number.isNaN(expiry)) return 45;
+    if (Number.isNaN(expiry)) return Math.round(visitNoteKeepMs() / (24 * 60 * 60 * 1000));
     return Math.max(0, Math.ceil((expiry - Date.now()) / (24 * 60 * 60 * 1000)));
 }
 
@@ -358,12 +364,12 @@ function renderSavedVisitNotesQueue(notes) {
             <header class="px-4 py-3 bg-sky-50 border-b border-sky-200 flex flex-wrap justify-between items-center gap-2">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800">Saved notes</h3>
-                    <p class="text-[11px] text-slate-500 mt-0.5">Autosaved consult notes, histology requests, and patient advice. Kept for 45 days, then deleted.</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Autosaved consult notes, histology requests, and patient advice. Kept for ${typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days'}, then deleted.</p>
                 </div>
                 <span class="text-[11px] font-semibold text-slate-500">${items.length}</span>
             </header>
             <div class="divide-y divide-slate-100">
-                ${items.length ? items.map(renderSavedVisitNoteCard).join('') : '<p class="p-4 text-slate-400 italic text-sm">No autosaved notes in the last 45 days.</p>'}
+                ${items.length ? items.map(renderSavedVisitNoteCard).join('') : '<p class="p-4 text-slate-400 italic text-sm">No autosaved notes in the current keep time.</p>'}
             </div>
         </section>`;
 }
@@ -430,7 +436,7 @@ function openSavedVisitNote(id) {
     if (title) title.textContent = note.patientName || 'Saved note';
     if (meta) {
         const when = typeof formatLesionWhen === 'function' ? formatLesionWhen(note.updatedAt) : note.updatedAt;
-        meta.textContent = (note.patientDob || '') + (when ? ' · Saved ' + when : '') + ' · Deletes after 45 days';
+        meta.textContent = (note.patientDob || '') + (when ? ' · Saved ' + when : '') + ' · Deletes after ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days');
     }
     if (consultEl) consultEl.value = note.consultText || '';
     if (procEl) procEl.value = note.procedureText || '';
@@ -623,6 +629,7 @@ function downloadSavedHtmlDoc() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         VISIT_NOTE_TTL_MS,
+        visitNoteKeepMs,
         visitNoteExpiresAt,
         visitNoteIsExpired,
         visitNoteKeptUntilMs,

@@ -1,6 +1,12 @@
-/* Encrypted 7-day surgical consent snapshots for BP Premier copy / reprint. */
+/* Encrypted surgical consent snapshots for BP Premier copy / reprint.
+   Kept for the clinic data-keep setting (14 days unless Clinic settings says otherwise). */
 
-const CONSENT_DOC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CONSENT_DOC_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function consentKeepMs() {
+    if (typeof clinicDataKeepSettings === 'function') return clinicDataKeepSettings().ms;
+    return CONSENT_DOC_TTL_MS;
+}
 
 function consentDocFileName() {
     return typeof newOpaqueEncFileName === 'function'
@@ -11,20 +17,23 @@ function consentDocFileName() {
 function consentDocExpiresAt(fromIso) {
     const t = Date.parse(fromIso);
     const start = Number.isNaN(t) ? Date.now() : t;
-    return new Date(start + CONSENT_DOC_TTL_MS).toISOString();
+    return new Date(start + consentKeepMs()).toISOString();
 }
 
 function consentDocIsExpired(doc) {
+    const created = Date.parse(doc?.createdAt || '');
+    if (!Number.isNaN(created)) return created + consentKeepMs() <= Date.now();
     const expiry = Date.parse(doc?.expiresAt || '');
     if (!Number.isNaN(expiry)) return expiry <= Date.now();
-    const created = Date.parse(doc?.createdAt || '');
-    if (Number.isNaN(created)) return false;
-    return created + CONSENT_DOC_TTL_MS <= Date.now();
+    return false;
 }
 
 function consentDocDaysLeft(doc) {
-    const expiry = Date.parse(doc?.expiresAt || consentDocExpiresAt(doc?.createdAt));
-    if (Number.isNaN(expiry)) return 7;
+    const created = Date.parse(doc?.createdAt || '');
+    const expiry = !Number.isNaN(created)
+        ? created + consentKeepMs()
+        : Date.parse(doc?.expiresAt || '');
+    if (Number.isNaN(expiry)) return Math.round(consentKeepMs() / (24 * 60 * 60 * 1000));
     return Math.max(0, Math.ceil((expiry - Date.now()) / (24 * 60 * 60 * 1000)));
 }
 
@@ -181,12 +190,12 @@ function renderSavedConsentDocsQueue(docs) {
             <header class="px-4 py-3 bg-violet-50 border-b border-violet-200 flex flex-wrap justify-between items-center gap-2">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800">Saved consents</h3>
-                    <p class="text-[11px] text-slate-500 mt-0.5">Generated surgical consent text for BP Premier copy or reprint. Kept for 7 days, then deleted. Email from BP Premier after paste.</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Generated surgical consent text for BP Premier copy or reprint. Kept for ${typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days'}, then deleted. Email from BP Premier after paste.</p>
                 </div>
                 <span class="text-[11px] font-semibold text-slate-500">${items.length}</span>
             </header>
             <div class="divide-y divide-slate-100">
-                ${items.length ? items.map(renderSavedConsentDocCard).join('') : '<p class="p-4 text-slate-400 italic text-sm">No saved consents in the last 7 days.</p>'}
+                ${items.length ? items.map(renderSavedConsentDocCard).join('') : '<p class="p-4 text-slate-400 italic text-sm">No saved consents in the last ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + '.</p>'}
             </div>
         </section>`;
 }
@@ -239,7 +248,7 @@ function openSavedConsentDoc(id) {
     if (meta) {
         const when = typeof formatLesionWhen === 'function' ? formatLesionWhen(doc.createdAt) : doc.createdAt;
         const n = Array.isArray(doc.procedures) ? doc.procedures.length : 0;
-        meta.textContent = (doc.patientDob || '') + (when ? ' · Saved ' + when : '') + ' · ' + n + ' procedure' + (n === 1 ? '' : 's') + ' · Deletes after 7 days';
+        meta.textContent = (doc.patientDob || '') + (when ? ' · Saved ' + when : '') + ' · ' + n + ' procedure' + (n === 1 ? '' : 's') + ' · Deletes after ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days');
     }
     if (body) body.value = doc.plainText || '';
     modal.dataset.consentId = doc.id;
@@ -297,4 +306,12 @@ function printSavedConsentDoc(id) {
 
 function printSavedConsentDocFromModal() {
     printSavedConsentDoc(document.getElementById('savedConsentModal')?.dataset.consentId);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        consentKeepMs,
+        consentDocIsExpired,
+        consentDocDaysLeft
+    };
 }

@@ -754,6 +754,11 @@ async function loadManagedChartsFromVault() {
 }
 
 const CHART_IDLE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function chartIdleKeepMs() {
+    if (typeof clinicDataKeepSettings === 'function') return clinicDataKeepSettings().ms;
+    return CHART_IDLE_TTL_MS;
+}
 let pruningIdleCharts = false;
 
 function parseTimestampMs(iso) {
@@ -888,7 +893,7 @@ function scratchpadExpiresAtIso(chartId) {
     if (scratchpadChartIsActive(chartId)) return '';
     const start = scratchpadIdleSinceMs(chartId);
     if (!start) return '';
-    return new Date(start + CHART_IDLE_TTL_MS).toISOString();
+    return new Date(start + chartIdleKeepMs()).toISOString();
 }
 
 function scratchpadChartIsExpired(chartId) {
@@ -1025,6 +1030,13 @@ async function purgeScratchpadChartId(chartId) {
         if (typeof toastVaultDeleteFailure === 'function') toastVaultDeleteFailure('charts');
         return false;
     }
+    if (typeof queueRemovedChartForCaseLog === 'function') {
+        try {
+            await queueRemovedChartForCaseLog(chart, chartLesions);
+        } catch (err) {
+            console.warn('Could not write the case log', err);
+        }
+    }
 
     if (typeof currentManagedCaseId !== 'undefined' && currentManagedCaseId
         && !(typeof managedLesions !== 'undefined' ? managedLesions : []).some((item) => String(item.id) === String(currentManagedCaseId))) {
@@ -1055,7 +1067,7 @@ async function ensureScratchpadIdleStamps() {
         if (chart.scratchpadIdleSince) continue;
         const ms = computeScratchpadIdleSinceMs(chart.id) || Date.now();
         chart.scratchpadIdleSince = new Date(ms).toISOString();
-        if (ms + CHART_IDLE_TTL_MS > Date.now()) {
+        if (ms + chartIdleKeepMs() > Date.now()) {
             try { await saveManagedChartRecord(chart); } catch (err) { /* prune can still use the in-memory stamp */ }
         }
     }
@@ -1066,6 +1078,7 @@ async function pruneExpiredIdleCharts() {
     pruningIdleCharts = true;
     let removed = 0;
     let failed = 0;
+    if (typeof beginCaseLogBatch === 'function') beginCaseLogBatch();
     try {
         await ensureScratchpadIdleStamps();
         const expired = collectScratchpadChartIds().filter((id) => scratchpadChartIsExpired(id));
@@ -1079,12 +1092,18 @@ async function pruneExpiredIdleCharts() {
             }
         }
         if (removed && typeof showToast === 'function') {
+            const kept = typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days';
             showToast(removed === 1
-                ? 'Removed 1 finished chart after 14 days.'
-                : 'Removed ' + removed + ' finished charts after 14 days.');
+                ? 'Removed 1 finished chart after ' + kept + '.'
+                : 'Removed ' + removed + ' finished charts after ' + kept + '.');
         }
         return removed;
     } finally {
+        if (typeof flushCaseLogBatch === 'function') {
+            try { await flushCaseLogBatch(); } catch (err) {
+                console.warn('Could not write the case log', err);
+            }
+        }
         pruningIdleCharts = false;
     }
 }
@@ -1154,15 +1173,11 @@ function applyChartGenderToDom(chart) {
         ? normalizePatientGender(chart?.gender || currentPatient?.gender)
         : '';
     if (typeof currentPatient !== 'undefined' && currentPatient) currentPatient.gender = gender;
-    const sel = document.getElementById('chartGender');
-    if (sel) sel.value = gender;
 }
 
 function setChartPatientGender(value) {
     const gender = typeof normalizePatientGender === 'function' ? normalizePatientGender(value) : '';
     if (typeof currentPatient !== 'undefined' && currentPatient) currentPatient.gender = gender;
-    const sel = document.getElementById('chartGender');
-    if (sel && sel.value !== gender) sel.value = gender;
     if (typeof updateHeaderPatient === 'function') updateHeaderPatient();
     if (typeof updateChartChrome === 'function') updateChartChrome();
     if (typeof applyChadsSexFromPatientGender === 'function') applyChadsSexFromPatientGender();
@@ -1263,8 +1278,6 @@ function resetScreeningAndExamForm() {
         screeningMarkedComplete = false;
         if (typeof screeningAskedThisConsult !== 'undefined') screeningAskedThisConsult = false;
         if (typeof applyNoPatientConcerns === 'function') applyNoPatientConcerns(false);
-        const genderSel = document.getElementById('chartGender');
-        if (genderSel) genderSel.value = '';
         if (typeof updateScreeningCompleteButton === 'function') updateScreeningCompleteButton();
         if (typeof collapseAllAccordions === 'function') collapseAllAccordions();
         updateScreeningOnFileHint({});
@@ -1334,7 +1347,7 @@ async function saveCurrentChartFromDom(options) {
     chart.dob = currentPatient.dob;
     chart.phone = currentPatient.phone || chart.phone || '';
     const gender = typeof normalizePatientGender === 'function'
-        ? normalizePatientGender(document.getElementById('chartGender')?.value || currentPatient.gender || chart.gender)
+        ? normalizePatientGender(currentPatient.gender || chart.gender)
         : (chart.gender || '');
     chart.gender = gender;
     if (typeof currentPatient !== 'undefined') currentPatient.gender = gender;
@@ -2359,6 +2372,8 @@ function updateChartChrome() {
     const open = hasCurrentPatient();
     const closeBtn = document.getElementById('btnHeaderCloseChart');
     if (closeBtn) closeBtn.classList.toggle('hidden', !open);
+    const editBtn = document.getElementById('btnHeaderEditPatient');
+    if (editBtn) editBtn.classList.toggle('hidden', !open);
     if (typeof syncOpenChartSearchGate === 'function') syncOpenChartSearchGate();
     const filterBar = document.getElementById('practiceFilterBar') || document.getElementById('mgmtFilterBar');
     if (filterBar) filterBar.classList.toggle('hidden', open);
@@ -2382,9 +2397,9 @@ function updateChartChrome() {
                 currentPatient.clinician
             ].filter(Boolean).join(' · ')
                 + (typeof formatScratchpadExpiry === 'function' && formatScratchpadExpiry(currentPatient.chartId)
-                    ? ' · Finished work is kept 14 days (' + formatScratchpadExpiry(currentPatient.chartId) + ').'
+                    ? ' · Finished work is kept ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + ' (' + formatScratchpadExpiry(currentPatient.chartId) + ').'
                     : ''))
-            : 'All current active skin lesions. Search a patient to open their chart. Finished charts are kept 14 days, then deleted.';
+            : 'All current active skin lesions. Search a patient to open their chart. Finished charts are kept ' + (typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days') + ', then deleted.';
     }
     if (iemrEl) {
         iemrEl.classList.toggle('hidden', !open);
@@ -2408,6 +2423,7 @@ if (typeof module !== 'undefined' && module.exports) {
         isVisitSessionActive,
         todayVisitKey,
         chartFitzpatrickValue,
+        chartIdleKeepMs,
         screeningReviewedOn,
         screeningRecordHasAnswers,
         mergeStoredScreening

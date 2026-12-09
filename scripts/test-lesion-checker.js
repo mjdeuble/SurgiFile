@@ -91,34 +91,34 @@ const keptFromOldStamp = reviewLesionChartMismatches({
     }],
     now: Date.now()
 });
-eq(one(keptFromOldStamp, 'arm').suggestions[0].chartId, JANE, 'a visit note inside 45 days still counts after its old 7-day expiry');
+eq(one(keptFromOldStamp, 'arm').suggestions[0].chartId, JANE, 'a visit note inside 14 days still counts after its old 7-day expiry');
 
-const fortySixDaysAgo = Date.now() - (46 * 24 * 60 * 60 * 1000);
+const twentyDaysAgo = Date.now() - (20 * 24 * 60 * 60 * 1000);
 const agedOut = reviewLesionChartMismatches({
     lesions: [misplaced],
     charts,
     notes: [{
         chartId: JANE,
-        createdAt: new Date(fortySixDaysAgo).toISOString(),
-        expiresAt: new Date(fortySixDaysAgo + (7 * 24 * 60 * 60 * 1000)).toISOString(),
+        createdAt: new Date(twentyDaysAgo).toISOString(),
+        expiresAt: new Date(twentyDaysAgo + (7 * 24 * 60 * 60 * 1000)).toISOString(),
         consultText: 'Left upper arm. Basal cell carcinoma. Case S24-100.'
     }],
     now: Date.now()
 });
-eq(agedOut.length, 0, 'a visit note older than 45 days is ignored');
+eq(agedOut.length, 0, 'a visit note older than 14 days is ignored');
 
 const expiredConsent = reviewLesionChartMismatches({
     lesions: [misplaced],
     charts,
     consents: [{
         chartId: JANE,
-        createdAt: new Date(tenDaysAgo).toISOString(),
-        expiresAt: new Date(tenDaysAgo + (7 * 24 * 60 * 60 * 1000)).toISOString(),
+        createdAt: new Date(twentyDaysAgo).toISOString(),
+        expiresAt: new Date(twentyDaysAgo + (7 * 24 * 60 * 60 * 1000)).toISOString(),
         lesionIds: ['arm']
     }],
     now: Date.now()
 });
-eq(expiredConsent.length, 0, 'a consent past 7 days is ignored');
+eq(expiredConsent.length, 0, 'a consent past 14 days is ignored');
 
 const shortSite = reviewLesionChartMismatches({
     lesions: [{ ...misplaced, id: 'nose', location: 'Nose' }],

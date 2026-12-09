@@ -2127,7 +2127,7 @@ function renderProcessedBillingQueue(items) {
             <header class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800">Processed billings</h3>
-                    <p class="text-[11px] text-slate-500 mt-0.5">Entered by the practice manager. Kept 14 days, then deleted. Print if you need a copy for Best Practice.</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Entered by the practice manager. Kept ${typeof clinicDataKeepPhrase === 'function' ? clinicDataKeepPhrase() : '14 days'}, then deleted. Print if you need a copy for Best Practice.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[11px] font-semibold text-slate-500">${items.length}</span>

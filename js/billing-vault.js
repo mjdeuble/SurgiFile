@@ -12,19 +12,26 @@ function billingHasBeenSent(bill) {
 
 const BILLING_PROCESSED_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
+function billingProcessedKeepMs() {
+    if (typeof clinicDataKeepSettings === 'function') return clinicDataKeepSettings().ms;
+    return BILLING_PROCESSED_TTL_MS;
+}
+
 function billingProcessedExpiresAt(fromIso) {
     const t = Date.parse(fromIso);
     if (Number.isNaN(t)) return '';
-    return new Date(t + BILLING_PROCESSED_TTL_MS).toISOString();
+    return new Date(t + billingProcessedKeepMs()).toISOString();
 }
 
 function billingIsProcessedExpired(bill) {
     if (!bill || bill.status !== 'processed') return false;
+    const processed = Date.parse(bill.processedAt || '');
+    if (!Number.isNaN(processed)) return processed + billingProcessedKeepMs() <= Date.now();
     const expiry = Date.parse(bill.expiresAt || '');
     if (!Number.isNaN(expiry)) return expiry <= Date.now();
-    const processed = Date.parse(bill.processedAt || bill.updatedAt || '');
-    if (Number.isNaN(processed)) return false;
-    return processed + BILLING_PROCESSED_TTL_MS <= Date.now();
+    const updated = Date.parse(bill.updatedAt || '');
+    if (Number.isNaN(updated)) return false;
+    return updated + billingProcessedKeepMs() <= Date.now();
 }
 
 function formatBillingProcessedExpiry(bill) {
@@ -333,6 +340,8 @@ async function migrateEmbeddedBillingFromLesions() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         billingFieldFromLesion,
-        snapshotBillingFromLesion
+        snapshotBillingFromLesion,
+        billingProcessedKeepMs,
+        billingIsProcessedExpired
     };
 }
