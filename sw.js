@@ -1,4 +1,4 @@
-const CACHE_VERSION = '233';
+const CACHE_VERSION = '234';
 const CACHE_NAME = 'dermrecord-v' + CACHE_VERSION;
 const CACHE_QUERY = '?v=' + CACHE_VERSION;
 
@@ -24,12 +24,14 @@ const APP_SHELL = [
     './js/consent.js' + CACHE_QUERY,
     './js/clinic-profile.js' + CACHE_QUERY,
     './js/aftercare.js' + CACHE_QUERY,
+    './js/patient-education.js' + CACHE_QUERY,
     './js/letters.js' + CACHE_QUERY,
     './js/outputs.js' + CACHE_QUERY,
     './js/excision.js' + CACHE_QUERY,
     './js/lesion-vault.js' + CACHE_QUERY,
     './js/billing-vault.js' + CACHE_QUERY,
     './js/chart-vault.js' + CACHE_QUERY,
+    './js/case-log.js' + CACHE_QUERY,
     './js/note-vault.js' + CACHE_QUERY,
     './js/consent-vault.js' + CACHE_QUERY,
     './js/lesion-checker.js' + CACHE_QUERY,
