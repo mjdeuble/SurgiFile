@@ -52,7 +52,11 @@ eq(!!text, true, 'share text is produced');
 eq(text.includes('Jane Example'), false, 'copy leaves out the patient name');
 eq(text.includes('0412 345 678'), false, 'copy leaves out the phone number');
 eq(text.includes('Dr Deuble'), false, 'copy leaves out the doctor name');
-eq(text.includes('DOB 02/03/1954'), true, 'includes date of birth');
+eq(text.includes('DOB'), false, 'copy leaves out the date of birth');
+eq(text.includes('02/03/1954'), false, 'copy leaves out the date of birth');
+eq(text.includes('\n\nNotes'), false, 'notes follow the lesion without a blank line');
+eq(text.includes('\nNotes\n'), true, 'one Notes heading');
+eq(text.includes('— Morning review — desk to phone after 10'), true, 'the note line starts with the date');
 eq(text.includes('Right cheek\nExamination') || text.includes('Right cheek\nSpecimen'), true, 'the site leads straight into the description');
 eq(text.includes('Right cheek\n\n'), false, 'there is no blank line under the site');
 eq(text.includes('Right cheek'), true, 'includes site');
@@ -94,6 +98,10 @@ const parentOrder = noteOrder(fromParent);
 eq(childOrder.every((index) => index !== -1), true, 'copied child history includes parent and child notes');
 eq(childOrder[0] < childOrder[1] && childOrder[1] < childOrder[2], true, 'copied history lists the oldest note first');
 eq(parentOrder[0] < parentOrder[1] && parentOrder[1] < parentOrder[2], true, 'copied parent history includes the child note in the same order');
+const copiedNotes = fromChild.slice(fromChild.indexOf('Notes'));
+eq(copiedNotes.startsWith('Notes\n'), true, 'copied notes use one Notes heading');
+eq(copiedNotes.includes('\n\n'), false, 'copied notes have no blank line between them');
+eq((copiedNotes.match(/^Notes$/gm) || []).length, 1, 'copied history has a single Notes heading');
 
 const shown = lesionNoteEvents(child).map((event) => event.note);
 eq(JSON.stringify(shown), JSON.stringify([

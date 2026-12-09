@@ -1069,10 +1069,24 @@ function lesionNoteWhen(event) {
     return '';
 }
 
-function renderLesionNoteCard(event, lesionId) {
+function formatLesionAddedNoteLine(event) {
+    const note = String(event && event.note || '').replace(/\s+/g, ' ').trim();
+    if (!note) return '';
     const when = lesionNoteWhen(event);
-    const note = String(event && event.note || '').trim();
-    const text = when && note ? (when + ' — ' + note) : (when || note);
+    return when ? (when + ' — ' + note) : note;
+}
+
+function formatLesionAddedNoteLines(events) {
+    const lines = [];
+    (events || []).forEach((event) => {
+        const line = formatLesionAddedNoteLine(event);
+        if (line) lines.push(line);
+    });
+    return lines.length ? ['Notes'].concat(lines) : [];
+}
+
+function renderLesionNoteCard(event, lesionId) {
+    const text = formatLesionAddedNoteLine(event);
     const eventId = String(event && event.id || '').replace(/'/g, '');
     const ownerId = String(lesionId || '').replace(/'/g, '');
     const bin = eventId && ownerId
@@ -1170,7 +1184,7 @@ async function deleteLesionNoteEvent(focusLesionId, eventId) {
 function renderLesionNotesBlock(lesion) {
     const events = lesionNoteEvents(lesion);
     if (!events.length) return '';
-    return `<section class="lesion-card-block">
+    return `<section class="lesion-card-block lesion-notes-block">
         <h4><span>Notes</span></h4>
         <ul class="lesion-timeline">${events.map((event) => renderLesionNoteCard(event, lesion && lesion.id)).join('')}</ul>
     </section>`;
@@ -1179,7 +1193,7 @@ function renderLesionNotesBlock(lesion) {
 function renderLesionNotesListHtml(lesion) {
     const events = lesionNoteEvents(lesion);
     if (!events.length) return '';
-    return `<ul class="lesion-timeline">${events.map((event) => renderLesionNoteCard(event, lesion && lesion.id)).join('')}</ul>`;
+    return `<ul class="lesion-timeline lesion-notes-block">${events.map((event) => renderLesionNoteCard(event, lesion && lesion.id)).join('')}</ul>`;
 }
 
 function renderManagedLesionCard(lesion, options) {
@@ -1851,32 +1865,17 @@ function formatLesionEpisodePlainText(lesion, options) {
     }).filter(Boolean).join('\n');
 }
 
-function formatLesionHistoryShareText(lesion, patient) {
+function formatLesionHistoryShareText(lesion) {
     if (!lesion) return '';
-    const ident = patient || {};
     const lines = [];
-    const dob = ident.dob || ident.patientDob || lesion.patientDob || '';
-    if (dob) lines.push('DOB ' + dob);
     const site = String(lesion.location || '').trim();
-    if (site) {
-        if (lines.length) lines.push('');
-        lines.push(site);
-    }
+    if (site) lines.push(site);
     const episode = typeof formatLesionEpisodePlainText === 'function'
         ? formatLesionEpisodePlainText(lesion, { indent: '' })
         : '';
     if (episode) lines.push(episode);
     const notes = typeof lesionNoteEvents === 'function' ? lesionNoteEvents(lesion) : [];
-    if (notes.length) {
-        if (lines.length) lines.push('');
-        lines.push('Notes');
-        notes.forEach((event) => {
-            const when = typeof formatLesionWhen === 'function' ? formatLesionWhen(event.at) : (event.at || '');
-            const note = String(event.note || '').trim();
-            if (!note) return;
-            lines.push(when ? (when + ' · ' + note) : note);
-        });
-    }
+    lines.push(...formatLesionAddedNoteLines(notes));
     return lines.join('\n').trim();
 }
 
@@ -4567,6 +4566,7 @@ async function finaliseCurrentCaseToBilling() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         formatLesionHistoryShareText,
+        formatLesionAddedNoteLines,
         lesionNoteEvents,
         lesionChainNoteEvents,
         renderLesionNotesListHtml,

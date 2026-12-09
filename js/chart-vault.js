@@ -520,14 +520,14 @@ function restoreVisitSessionFromChart(chart) {
     if (typeof screeningAskedThisConsult !== 'undefined') {
         screeningAskedThisConsult = !!session.screeningAsked;
     }
-    if (consultType === 'face_to_face' || session.sanitised) {
-        isBedSanitised = true;
-        pendingSanitise = false;
-        if (typeof setModalBedSanitation === 'function') setModalBedSanitation(true);
-    } else if (consultType === 'phone' || consultType === 'chart_review') {
+    if (consultType === 'phone' || consultType === 'chart_review') {
         isBedSanitised = false;
         pendingSanitise = false;
         if (typeof setModalBedSanitation === 'function') setModalBedSanitation(false);
+    } else if (consultType === 'face_to_face' || session.sanitised) {
+        isBedSanitised = true;
+        pendingSanitise = false;
+        if (typeof setModalBedSanitation === 'function') setModalBedSanitation(true);
     }
 
     if (typeof renderPatientConcerns === 'function') renderPatientConcerns();

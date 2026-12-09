@@ -823,7 +823,8 @@ function exSkinClosureSentence(lesion) {
     return 'Skin closed.';
 }
 
-function generateExEntryNote() {
+function generateExEntryNote(options) {
+    const omitPrep = !!(options && options.omitPrep);
     const items = exLesionsForOutput();
     if (items.length === 0) {
         return 'Your generated note will appear here...';
@@ -891,7 +892,8 @@ function generateExEntryNote() {
         const priorCite = typeof formatPriorHistologyCitation === 'function' ? formatPriorHistologyCitation(lesion) : '';
         if (priorCite) specimenText += ` ${priorCite}.`;
 
-        return `PROCEDURE ${n}: ${procedureTitle} of the ${lesion.location || 'unspecified site'}\n- Consent: Obtained after discussion of risks, benefits, and alternatives.\n- Anesthetic: ${lesion.anesthetic} administered.\n- Prep: ${exPrepNoteText(lesion)}\n- Findings: ${findingsParts.join(' ')}\n- Closure: ${closureParts.join(' ')}\n- Specimen: ${specimenText}`;
+        const prepLine = omitPrep ? '' : `- Prep: ${exPrepNoteText(lesion)}\n`;
+        return `PROCEDURE ${n}: ${procedureTitle} of the ${lesion.location || 'unspecified site'}\n- Consent: Obtained after discussion of risks, benefits, and alternatives.\n- Anesthetic: ${lesion.anesthetic} administered.\n${prepLine}- Findings: ${findingsParts.join(' ')}\n- Closure: ${closureParts.join(' ')}\n- Specimen: ${specimenText}`;
     }).join('\n\n');
 
     const planItems = [];

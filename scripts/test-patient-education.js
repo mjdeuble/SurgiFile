@@ -87,10 +87,10 @@ const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 has(index, 'printPatientEducation(\'sun\')', 'the chart prints the sun sheet');
 has(index, 'printPatientEducation(\'depth\')', 'the chart prints the depth chart');
 has(index, 'printPatientEducation(\'field\')', 'the chart prints the field sheet');
-has(index, 'js/patient-education.js?v=234', 'the education script is on the chart page');
+has(index, 'js/patient-education.js?v=235', 'the education script is on the chart page');
 
 const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-has(sw, "const CACHE_VERSION = '234'", 'the cache version includes this sheet');
+has(sw, "const CACHE_VERSION = '235'", 'the cache version includes this sheet');
 has(sw, 'patient-education.js', 'the service worker caches the education script');
 
 if (failed) {

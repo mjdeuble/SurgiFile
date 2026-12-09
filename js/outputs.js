@@ -202,9 +202,22 @@ function formatLesionPlanIemr(lesion) {
     return String(lesion.plan || '').trim();
 }
 
+function noteIsPhoneOrChartReview() {
+    if (typeof isRemoteOrDeskConsult === 'function' && isRemoteOrDeskConsult()) return true;
+    return typeof visitConsultType !== 'undefined'
+        && (visitConsultType === 'phone' || visitConsultType === 'chart_review');
+}
+
+function clinicalNoteWithoutAreaPrep(text) {
+    const stripped = String(text || '')
+        .replace(/^[ \t]*- Pre-Exam Sanitation:.*(?:\r?\n)?/gm, '')
+        .replace(/^[ \t]*- Prep:.*(?:\r?\n)?/gm, '');
+    return stripped.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function generateEMRNotePlainText(options) {
     const dateStr = new Date().toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const remote = typeof isRemoteOrDeskConsult === 'function' && isRemoteOrDeskConsult();
+    const remote = noteIsPhoneOrChartReview();
     const consultLabel = typeof visitConsultTypeLabel === 'function' ? visitConsultTypeLabel() : '';
     const faceToFace = !remote && (
         (typeof visitConsultType !== 'undefined' && visitConsultType === 'face_to_face')
@@ -232,7 +245,7 @@ function generateEMRNotePlainText(options) {
         txt += `- Consult type: ${consultLabel}.\n\n`;
     }
 
-    if (faceToFace && typeof isBedSanitised !== 'undefined' && isBedSanitised) {
+    if (!remote && typeof visitConsultType !== 'undefined' && visitConsultType === 'face_to_face' && typeof isBedSanitised !== 'undefined' && isBedSanitised) {
         txt += `- Pre-Exam Sanitation: Couch sanitised, disposable liner fitted, dermatoscope disinfected.\n\n`;
     }
 
@@ -405,7 +418,7 @@ function generateEMRNotePlainText(options) {
         txt += `- Clinical Rationale: ${recallReason} (Based on Cancer Council Australia clinical guidelines).\n`;
     }
 
-    return txt;
+    return remote ? clinicalNoteWithoutAreaPrep(txt) : txt;
 }
 
 function reviewEventIsToday(iso, now) {
@@ -420,18 +433,37 @@ function reviewEventIsToday(iso, now) {
         && day.getDate() === ref.getDate();
 }
 
-function chartReviewTodayNotes(lesion, now) {
+function chartReviewTodayNoteEvents(lesion, now) {
     const events = typeof lesionChainNoteEvents === 'function'
         ? lesionChainNoteEvents(lesion)
         : (Array.isArray(lesion?.timeline) ? lesion.timeline : []);
+    const seen = new Set();
     const notes = [];
     events.forEach((event) => {
         if (String(event?.type || '') !== 'note') return;
         const text = String(event.note || '').trim();
         if (!text || !reviewEventIsToday(event.at, now)) return;
-        if (!notes.includes(text)) notes.push(text);
+        if (seen.has(text)) return;
+        seen.add(text);
+        notes.push(event);
     });
     return notes;
+}
+
+function chartReviewTodayNotes(lesion, now) {
+    return chartReviewTodayNoteEvents(lesion, now).map((event) => String(event.note || '').trim());
+}
+
+function chartReviewAddedNoteLines(events) {
+    if (typeof formatLesionAddedNoteLines === 'function') return formatLesionAddedNoteLines(events);
+    const lines = [];
+    (events || []).forEach((event) => {
+        const note = String(event?.note || '').replace(/\s+/g, ' ').trim();
+        if (!note) return;
+        const when = typeof formatLesionWhen === 'function' ? formatLesionWhen(event.at) : '';
+        lines.push(when ? (when + ' — ' + note) : note);
+    });
+    return lines.length ? ['Notes'].concat(lines) : [];
 }
 
 function hasTodayReviewPlanEvent(lesion, now) {
@@ -487,7 +519,6 @@ function formatChartReviewLesionLines(lesion, now) {
     const lines = [];
     const plan = chartReviewPlanLine(lesion, now);
     if (plan) lines.push('Plan: ' + plan);
-    chartReviewTodayNotes(lesion, now).forEach((note) => lines.push('Note: ' + note));
     return lines;
 }
 
@@ -593,11 +624,25 @@ function formatChartReviewLesionGroup(group, index, now) {
     }
     addLines(latest);
     (group.earlier || []).forEach(addLines);
-    if (!lines.length) return '';
+    const noteEvents = [];
+    const noteSeen = new Set();
+    function addNotes(lesion) {
+        chartReviewTodayNoteEvents(lesion, now).forEach((event) => {
+            const key = String(event.note || '').trim();
+            if (!key || noteSeen.has(key)) return;
+            noteSeen.add(key);
+            noteEvents.push(event);
+        });
+    }
+    addNotes(latest);
+    (group.earlier || []).forEach(addNotes);
+    const noteLines = chartReviewAddedNoteLines(noteEvents);
+    if (!lines.length && !noteLines.length) return '';
     const parts = [reviewNoteLesionHeading(index, latest)];
     const background = formatChartReviewBackgroundBlock(latest);
     if (background) parts.push(background);
     lines.forEach((line) => parts.push('    - ' + line));
+    noteLines.forEach((line) => parts.push('    ' + line));
     return parts.join('\n');
 }
 
@@ -672,7 +717,7 @@ function generateBiopsyFinancialEmrSection(biopsiesCount) {
 function visitOperativeNoteText() {
     if (typeof generateExEntryNote !== 'function') return '';
     if (!Array.isArray(exLesions) || !exLesions.length) return '';
-    const op = generateExEntryNote();
+    const op = generateExEntryNote(noteIsPhoneOrChartReview() ? { omitPrep: true } : undefined);
     if (!op || op.startsWith('Your')) return '';
     return op;
 }
@@ -722,7 +767,7 @@ function generateCompleteInteractionNote() {
         const op = visitOperativeNoteText();
         if (op) txt += `\n=== OPERATIVE NOTE ===\n\n${op}\n`;
     }
-    return txt.trim();
+    return noteIsPhoneOrChartReview() ? clinicalNoteWithoutAreaPrep(txt) : txt.trim();
 }
 
 function histoClinicalDx(impression) {
@@ -1425,6 +1470,8 @@ function toggleNotePreviewModal() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         reviewEventIsToday,
+        noteIsPhoneOrChartReview,
+        clinicalNoteWithoutAreaPrep,
         chartReviewTodayNotes,
         hasTodayReviewPlanEvent,
         chartReviewDisposition,

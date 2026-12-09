@@ -1,4 +1,6 @@
 /* Node checks: chart-review notes list today's plan/note plus lesion background. */
+const management = require('../js/management.js');
+global.formatLesionAddedNoteLines = management.formatLesionAddedNoteLines;
 const {
     reviewEventIsToday,
     chartReviewTodayNotes,
@@ -8,7 +10,8 @@ const {
     formatChartReviewLesionLines,
     formatChartReviewIdentityLines,
     formatChartReviewLesionBlock,
-    formatChartReviewLesionsSection
+    formatChartReviewLesionsSection,
+    clinicalNoteWithoutAreaPrep
 } = require('../js/outputs.js');
 
 let failed = 0;
@@ -46,7 +49,27 @@ const noted = {
 };
 eq(chartReviewTodayNotes(noted, now), ['Morning review — desk to phone after 10'], 'only today notes');
 eq(chartReviewPlanLine(noted, now), '', 'note-only does not reprint the old exam plan');
-eq(formatChartReviewLesionLines(noted, now), ['Note: Morning review — desk to phone after 10'], 'note-only lines');
+eq(formatChartReviewLesionLines(noted, now), [], 'note-only lesion has no plan line');
+const notedBlock = formatChartReviewLesionBlock(noted, 1, now);
+const notedNotes = notedBlock.slice(notedBlock.indexOf('Notes'));
+eq(notedNotes.startsWith('Notes\n'), true, 'today notes use one Notes heading');
+eq(notedNotes.includes('— Morning review — desk to phone after 10'), true, 'the note line starts with the date');
+eq(notedNotes.includes('\n\n'), false, 'notes sit against the lesion without a blank line');
+eq(notedBlock.includes('\n\n    Notes'), false, 'there is no blank line before Notes');
+eq(notedBlock.includes('Note: '), false, 'the old Note label is not used');
+const twoNotes = {
+    ...noted,
+    id: 'L1b',
+    timeline: [
+        { type: 'note', at: '2026-10-20T09:10:00.000Z', note: 'First note' },
+        { type: 'note', at: '2026-10-20T09:40:00.000Z', note: 'Second note' }
+    ]
+};
+const twoBlock = formatChartReviewLesionBlock(twoNotes, 1, now);
+const twoPart = twoBlock.slice(twoBlock.indexOf('Notes'));
+eq((twoPart.match(/^Notes$/gm) || []).length, 1, 'two notes share one Notes heading');
+eq(twoPart.includes('\n\n'), false, 'there is no blank line between notes');
+eq(twoPart.indexOf('First note') < twoPart.indexOf('Second note'), true, 'notes stay in time order');
 eq(formatChartReviewIdentityLines(noted).includes('Macroscopic: 6mm nodule'), true, 'identity includes macroscopic');
 eq(formatChartReviewIdentityLines(noted).includes('Dermoscopic: Arborising vessels'), true, 'identity includes dermoscopy');
 eq(formatChartReviewIdentityLines(noted).includes('Prior histology: Nodular BCC'), true, 'identity includes prior histology');
@@ -71,8 +94,8 @@ eq(hasTodayReviewPlanEvent(nfa, now), true, 'today plan event detected');
 eq(chartReviewPlanLine(nfa, now), 'No further action', 'NFA plan line');
 eq(
     formatChartReviewLesionLines(nfa, now),
-    ['Plan: No further action', 'Note: Morning review — desk to phone after 10'],
-    'NFA plus today note'
+    ['Plan: No further action'],
+    'NFA plan line stays separate from the notes'
 );
 
 const further = {
@@ -133,7 +156,9 @@ const section = formatChartReviewLesionsSection([noted, nfa], now);
 eq(section.includes('=== LESIONS REVIEWED TODAY ==='), true, 'section heading');
 eq(section.includes('Arborising'), true, 'section includes dermoscopy so the site is identifiable');
 eq(section.includes('6mm nodule'), true, 'section includes macroscopic');
-eq(section.includes('Note: Morning review — desk to phone after 10'), true, 'section includes today note');
+eq(section.includes('— Morning review — desk to phone after 10'), true, 'section includes today note');
+eq(section.includes('\n    Notes\n'), true, 'section uses one Notes heading');
+eq(section.includes('Note: '), false, 'section does not use the old Note label');
 eq(section.includes('Plan: No further action'), true, 'section includes today plan');
 
 const signedParent = {
@@ -162,6 +187,31 @@ eq(grouped.includes('Episode complete · re-excision booked'), true, 'the signed
 eq(grouped.includes('Plan: Re-excision'), true, 'the latest episode plan stays under that lesion');
 eq(grouped.includes('Spot'), false, 'the spot number is not written in the note');
 eq(grouped.includes('4.00'), false, 'the episode code is not written in the note');
+
+const phoneNote = [
+    '=== PHONE CONSULT CLINICAL NOTE (10/12/2026) ===',
+    '',
+    '- Consult type: Phone consult.',
+    '',
+    '- Pre-Exam Sanitation: Couch sanitised, disposable liner fitted, dermatoscope disinfected.',
+    '',
+    '=== OPERATIVE NOTE ===',
+    '',
+    '- Anesthetic: Lignocaine administered.',
+    '- Prep: Site prepped and draped in a sterile manner.',
+    '- Prep: Skin prepped with chlorhexidine and draped in a sterile manner.',
+    '- Findings: A 6mm lesion excised.',
+    '    Notes',
+    '    20 Oct, 07:10 pm — Patient mentioned sterilising the area at home'
+].join('\n');
+const cleaned = clinicalNoteWithoutAreaPrep(phoneNote);
+eq(cleaned.includes('Pre-Exam Sanitation'), false, 'phone and chart review drop room sanitation');
+eq(cleaned.includes('sterile manner'), false, 'phone and chart review drop sterilising the area');
+eq(cleaned.includes('- Prep:'), false, 'phone and chart review drop the prep line');
+eq(cleaned.includes('Anesthetic: Lignocaine'), true, 'the anaesthetic line stays');
+eq(cleaned.includes('Findings: A 6mm lesion excised.'), true, 'the findings stay');
+eq(cleaned.includes('sterilising the area at home'), true, 'a written note stays');
+eq(cleaned.includes('Consult type: Phone consult.'), true, 'the consult type stays');
 
 if (failed) {
     console.error('\n' + failed + ' failing check(s)');
