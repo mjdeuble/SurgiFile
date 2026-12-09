@@ -12,8 +12,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="css/tailwind.css?v=231">
-    <link rel="stylesheet" href="css/app.css?v=231">
+    <link rel="stylesheet" href="css/tailwind.css?v=232">
+    <link rel="stylesheet" href="css/app.css?v=232">
 </head>
 
 <body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col">
@@ -59,7 +59,7 @@
                     <div class="output-action-tooltip" role="tooltip">
                         <div class="output-action-tooltip-title">Account</div>
                         <div id="headerAuthUserLabel" class="output-action-tooltip-status">Not signed in</div>
-                        <p class="output-action-tooltip-desc">Click to sign in. After sign-in, use this menu to change the vault password or lock. The vault also locks after 15 minutes of inactivity. Closing the tab cannot finish a save — lock Windows when you leave the desk.</p>
+                        <p id="headerAuthIdleHelp" class="output-action-tooltip-desc">Click to sign in. After sign-in, use this menu to change the vault password or lock. The vault also locks after 15 minutes of inactivity. Change that in Clinic settings. Closing the tab cannot finish a save — lock Windows when you leave the desk.</p>
                     </div>
                     <div id="headerAuthMenu" class="header-auth-menu hidden" role="menu" aria-label="Account">
                         <p id="headerAuthMenuName" class="header-auth-menu-name"></p>
@@ -1550,6 +1550,18 @@
                             </div>
                         </div>
                     </div>
+                    <div class="pt-3 mt-1 border-t border-slate-200 space-y-2">
+                        <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Inactivity lock</h4>
+                        <p class="text-[11px] text-slate-500">Locks the vault after the app is left idle. The account menu can still lock it at any time. After you unlock, an open chart comes back on the same page, including what you had typed.</p>
+                        <label class="flex items-center gap-2 text-sm text-slate-700" for="clinicIdleLockEnabled">
+                            <input id="clinicIdleLockEnabled" type="checkbox" class="h-4 w-4 rounded border-slate-300" checked onchange="syncIdleLockMinutesField()">
+                            <span>Lock after inactivity</span>
+                        </label>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1" for="clinicIdleLockMinutes">Lock after (minutes)</label>
+                            <input id="clinicIdleLockMinutes" type="number" min="1" max="240" step="1" class="w-full p-2 border border-slate-300 rounded-lg" value="15">
+                        </div>
+                    </div>
                 </div>
                 <div id="clinicSettingsPanelSupplies" class="p-5 space-y-4 text-sm hidden">
                     <p class="text-[11px] text-slate-500">What is stocked at this clinic for the procedure form dropdowns. Changes save immediately to clinic-supplies.json. Existing local device lists are migrated once.</p>
@@ -2824,36 +2836,36 @@
         <span id="toastMessage" class="text-xs font-medium">Action completed successfully.</span>
     </div>
 
-    <script src="js/state.js?v=231"></script>
-    <script src="js/diagnosis-catalogue.js?v=231"></script>
-    <script src="js/crypto.js?v=231"></script>
-    <script src="js/vault.js?v=231"></script>
-    <script src="js/user-log.js?v=231"></script>
-    <script src="js/ui.js?v=231"></script>
-    <script src="js/topical.js?v=231"></script>
-    <script src="js/decline-plan.js?v=231"></script>
-    <script src="js/chads-vasc.js?v=231"></script>
-    <script src="js/billing.js?v=231"></script>
-    <script src="js/location-catalogue.js?v=231"></script>
-    <script src="js/margin-guide.js?v=231"></script>
-    <script src="js/skin-check.js?v=231"></script>
-    <script src="js/consent.js?v=231"></script>
-    <script src="js/clinic-profile.js?v=231"></script>
-    <script src="js/aftercare.js?v=231"></script>
-    <script src="js/letters.js?v=231"></script>
-    <script src="js/outputs.js?v=231"></script>
-    <script src="js/excision.js?v=231"></script>
-    <script src="js/lesion-vault.js?v=231"></script>
-    <script src="js/billing-vault.js?v=231"></script>
-    <script src="js/chart-vault.js?v=231"></script>
-    <script src="js/note-vault.js?v=231"></script>
-    <script src="js/consent-vault.js?v=231"></script>
-    <script src="js/lesion-checker.js?v=231"></script>
-    <script src="js/auth.js?v=231"></script>
-    <script src="js/management.js?v=231"></script>
-    <script src="js/chart-layout.js?v=231"></script>
-    <script src="js/chart.js?v=231"></script>
-    <script src="js/procedure-session.js?v=231"></script>
-    <script src="js/app.js?v=231"></script>
+    <script src="js/state.js?v=232"></script>
+    <script src="js/diagnosis-catalogue.js?v=232"></script>
+    <script src="js/crypto.js?v=232"></script>
+    <script src="js/vault.js?v=232"></script>
+    <script src="js/user-log.js?v=232"></script>
+    <script src="js/ui.js?v=232"></script>
+    <script src="js/topical.js?v=232"></script>
+    <script src="js/decline-plan.js?v=232"></script>
+    <script src="js/chads-vasc.js?v=232"></script>
+    <script src="js/billing.js?v=232"></script>
+    <script src="js/location-catalogue.js?v=232"></script>
+    <script src="js/margin-guide.js?v=232"></script>
+    <script src="js/skin-check.js?v=232"></script>
+    <script src="js/consent.js?v=232"></script>
+    <script src="js/clinic-profile.js?v=232"></script>
+    <script src="js/aftercare.js?v=232"></script>
+    <script src="js/letters.js?v=232"></script>
+    <script src="js/outputs.js?v=232"></script>
+    <script src="js/excision.js?v=232"></script>
+    <script src="js/lesion-vault.js?v=232"></script>
+    <script src="js/billing-vault.js?v=232"></script>
+    <script src="js/chart-vault.js?v=232"></script>
+    <script src="js/note-vault.js?v=232"></script>
+    <script src="js/consent-vault.js?v=232"></script>
+    <script src="js/lesion-checker.js?v=232"></script>
+    <script src="js/auth.js?v=232"></script>
+    <script src="js/management.js?v=232"></script>
+    <script src="js/chart-layout.js?v=232"></script>
+    <script src="js/chart.js?v=232"></script>
+    <script src="js/procedure-session.js?v=232"></script>
+    <script src="js/app.js?v=232"></script>
 </body>
 </html>

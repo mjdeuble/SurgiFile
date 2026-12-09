@@ -619,4 +619,19 @@ function initDiagnosisTypeaheads() {
     }
 }
 
+function refreshDiagnosisTypeaheadsFromValues() {
+    Object.keys(dxTypeaheadRegistry).forEach((inputId) => {
+        const state = dxTypeaheadRegistry[inputId];
+        if (!state) return;
+        if (state.multi) {
+            const typed = state.input ? state.input.value : '';
+            renderDxChips(state);
+            if (state.input) state.input.value = typed;
+            return;
+        }
+        const code = (state.hiddenEl && state.hiddenEl.value) || (state.input && state.input.dataset.dxCode) || '';
+        if (code) setDiagnosisTypeahead(inputId, code);
+    });
+}
+
 indexDiagnosisCatalogue();

@@ -61,6 +61,8 @@ function findManagedChart(chartId) {
 }
 
 const UI_SESSION_FILE = 'ui-session.json.enc';
+const WORKSPACE_RESUME_TABS = ['management', 'history', 'skin-check', 'excision-generator', 'consent'];
+const WORKSPACE_RESUME_SECTIONS = ['scope', 'concerns', 'risks', 'all'];
 let loadedUiSession = { chartId: '' };
 let uiSessionWriteChain = Promise.resolve();
 
@@ -68,33 +70,100 @@ function lastOpenChartId() {
     return String(loadedUiSession?.chartId || '').trim();
 }
 
+function normalizeWorkspaceField(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '').trim();
+    if (!id || id === 'authPassword' || id === 'authPasswordConfirm') return null;
+    const type = String(raw.type || 'text').toLowerCase();
+    if (type === 'password' || type === 'file' || type === 'button' || type === 'submit' || type === 'reset') return null;
+    return {
+        id,
+        type,
+        value: String(raw.value ?? '').slice(0, 20000),
+        checked: !!raw.checked
+    };
+}
+
+function normalizeWorkspaceResume(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const chartId = String(raw.chartId || '').trim();
+    if (!chartId) return null;
+    const tab = String(raw.workspaceTab || '').trim();
+    const section = String(raw.visitSection || '').trim();
+    const fields = (Array.isArray(raw.fields) ? raw.fields : []).map(normalizeWorkspaceField).filter(Boolean).slice(0, 800);
+    const openModals = (Array.isArray(raw.openModals) ? raw.openModals : []).map((id) => String(id || '').trim()).filter((id) => {
+        return id && id !== 'authModal' && id !== 'passwordUpgradeModal';
+    });
+    return {
+        chartId,
+        workspaceTab: WORKSPACE_RESUME_TABS.includes(tab) ? tab : 'management',
+        selectedLesionId: String(raw.selectedLesionId || '').trim(),
+        visitSection: WORKSPACE_RESUME_SECTIONS.includes(section) ? section : '',
+        openModals,
+        fields
+    };
+}
+
+function unlockReturnsToChartPage(resumeKind, resume) {
+    if (normalizeWorkspaceResume(resume)) return true;
+    return resumeKind === 'procedure' || resumeKind === 'visit' || resumeKind === 'chart';
+}
+
+function applyWorkspaceFieldRecord(el, field) {
+    const clean = normalizeWorkspaceField(field);
+    if (!el || !clean) return false;
+    const type = String(clean.type || el.type || '').toLowerCase();
+    if (type === 'checkbox' || type === 'radio') el.checked = !!clean.checked;
+    else el.value = clean.value;
+    return true;
+}
+
 function findActiveVisitChart() {
     const charts = typeof managedCharts !== 'undefined' ? managedCharts : [];
     return charts.find((chart) => isVisitSessionActive(chart.visitSession)) || null;
 }
 
-async function writeUiSessionFile(chartId) {
+async function writeUiSessionFile(chartId, resume) {
     const id = String(chartId || '').trim();
-    loadedUiSession = { v: 1, chartId: id, updatedAt: new Date().toISOString() };
+    const clean = id ? normalizeWorkspaceResume(resume) : null;
+    const kept = clean && clean.chartId === id ? clean : null;
+    loadedUiSession = { v: 2, chartId: id, updatedAt: new Date().toISOString() };
+    if (kept) loadedUiSession.resume = kept;
     if (!isVaultLoggedIn()) return;
     const dir = await getUserDir(vaultAuth.username, true);
     if (!id) {
         if (typeof deleteTextFile === 'function') await deleteTextFile(dir, UI_SESSION_FILE);
         return;
     }
-    const payload = await encryptJson(vaultAuth.key, {
-        v: 1,
+    const payload = {
+        v: 2,
         chartId: id,
         updatedAt: loadedUiSession.updatedAt
-    });
-    await writeTextFile(dir, UI_SESSION_FILE, JSON.stringify(payload));
+    };
+    if (kept) payload.resume = kept;
+    const encrypted = await encryptJson(vaultAuth.key, payload);
+    await writeTextFile(dir, UI_SESSION_FILE, JSON.stringify(encrypted));
 }
 
-function persistUiSession(chartId) {
+function persistUiSession(chartId, options) {
     const id = String(chartId || '').trim();
-    loadedUiSession = { ...(loadedUiSession || {}), chartId: id };
+    const clear = !!(options && options.clearResume);
+    const existing = clear ? null : normalizeWorkspaceResume(loadedUiSession?.resume);
+    const resume = existing && existing.chartId === id ? existing : null;
+    loadedUiSession = { chartId: id };
+    if (resume) loadedUiSession.resume = resume;
     uiSessionWriteChain = uiSessionWriteChain
-        .then(() => writeUiSessionFile(id), () => writeUiSessionFile(id));
+        .then(() => writeUiSessionFile(id, resume), () => writeUiSessionFile(id, resume));
+    return uiSessionWriteChain;
+}
+
+function persistWorkspaceResume(resume) {
+    const clean = normalizeWorkspaceResume(resume);
+    const id = clean ? clean.chartId : '';
+    loadedUiSession = { chartId: id };
+    if (clean) loadedUiSession.resume = clean;
+    uiSessionWriteChain = uiSessionWriteChain
+        .then(() => writeUiSessionFile(id, clean), () => writeUiSessionFile(id, clean));
     return uiSessionWriteChain;
 }
 
@@ -106,11 +175,103 @@ async function loadUiSessionFromVault() {
         if (typeof recoverIncompleteVaultWrites === 'function') await recoverIncompleteVaultWrites(dir);
         const text = await readTextFile(dir, UI_SESSION_FILE);
         const data = await decryptJson(vaultAuth.key, JSON.parse(text));
-        loadedUiSession = { chartId: String(data?.chartId || '').trim() };
+        const resume = normalizeWorkspaceResume(data?.resume);
+        loadedUiSession = {
+            chartId: String((resume && resume.chartId) || data?.chartId || '').trim()
+        };
+        if (resume) loadedUiSession.resume = resume;
     } catch (err) {
         loadedUiSession = { chartId: '' };
     }
     return loadedUiSession;
+}
+
+function captureWorkspaceResume() {
+    if (typeof document === 'undefined') return null;
+    const chartId = (typeof hasCurrentPatient === 'function' && hasCurrentPatient())
+        ? String(currentPatient.chartId || '').trim()
+        : '';
+    if (!chartId) return null;
+    const fields = [];
+    document.querySelectorAll('input, textarea, select').forEach((el) => {
+        if (!el.id) return;
+        if (el.closest && (el.closest('#authModal') || el.closest('#passwordUpgradeModal'))) return;
+        const type = String(el.type || el.tagName || 'text').toLowerCase();
+        const field = normalizeWorkspaceField({
+            id: el.id,
+            type,
+            value: 'value' in el ? el.value : '',
+            checked: !!el.checked
+        });
+        if (field) fields.push(field);
+    });
+    const openModals = [];
+    document.querySelectorAll('.fixed.inset-0[id]').forEach((el) => {
+        if (!el.id || el.classList.contains('hidden')) return;
+        if (el.id === 'authModal' || el.id === 'passwordUpgradeModal') return;
+        openModals.push(el.id);
+    });
+    return normalizeWorkspaceResume({
+        chartId,
+        workspaceTab: typeof activeWorkspaceTab !== 'undefined' ? activeWorkspaceTab : 'management',
+        selectedLesionId: typeof selectedChartLesionId !== 'undefined' ? selectedChartLesionId : '',
+        visitSection: typeof selectedVisitSection !== 'undefined' ? selectedVisitSection : '',
+        openModals,
+        fields
+    });
+}
+
+function syncDermoscopyButtonsFromInput() {
+    if (typeof document === 'undefined') return;
+    const input = document.getElementById('exDermoscopyUsed');
+    const box = document.getElementById('ex-dermoscopy-btn-container');
+    if (!input || !box) return;
+    box.querySelectorAll('.dermoscopy-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.value === input.value);
+    });
+}
+
+function applyWorkspaceResume(resume) {
+    const clean = normalizeWorkspaceResume(resume);
+    if (!clean || typeof document === 'undefined') return false;
+    if (typeof switchWorkspaceTab === 'function') {
+        switchWorkspaceTab(clean.workspaceTab, { skipCompleteModal: true, skipPersist: true });
+    }
+    if (clean.selectedLesionId && typeof selectedChartLesionId !== 'undefined') {
+        selectedChartLesionId = clean.selectedLesionId;
+        if (typeof renderChartSidebar === 'function') renderChartSidebar();
+        if (typeof syncChartLesionWorkspace === 'function') syncChartLesionWorkspace();
+    }
+    if (clean.visitSection && clean.workspaceTab === 'history') {
+        if (typeof selectedVisitSection !== 'undefined') selectedVisitSection = clean.visitSection;
+        if (typeof applyVisitSectionVisibility === 'function') applyVisitSectionVisibility();
+        if (typeof syncChartVisitTreeStatus === 'function') syncChartVisitTreeStatus();
+    }
+    clean.fields.forEach((field) => {
+        const el = document.getElementById(field.id);
+        if (!el || (el.closest && (el.closest('#authModal') || el.closest('#passwordUpgradeModal')))) return;
+        applyWorkspaceFieldRecord(el, field);
+    });
+    if (typeof refreshDiagnosisTypeaheadsFromValues === 'function') refreshDiagnosisTypeaheadsFromValues();
+    syncDermoscopyButtonsFromInput();
+    clean.openModals.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('hidden');
+    });
+    return true;
+}
+
+async function restoreWorkspaceAfterUnlock() {
+    const resume = normalizeWorkspaceResume(loadedUiSession?.resume);
+    if (!resume) return false;
+    if (typeof hasCurrentPatient !== 'function' || !hasCurrentPatient() || currentPatient.chartId !== resume.chartId) {
+        return false;
+    }
+    applyWorkspaceResume(resume);
+    if (typeof persistUiSession === 'function') {
+        await persistUiSession(resume.chartId, { clearResume: true });
+    }
+    return true;
 }
 
 function patientContactForLesion(lesion) {
@@ -1813,6 +1974,7 @@ async function resumeLastChartAfterLogin() {
     }
     const opened = await openPatientChart(patientFromChartOrLast(target.chart), {
         silent: true,
+        silentRestore: true,
         keepFilter: true,
         resumeVisit: true,
         resumeAfterLock: true
@@ -2237,6 +2399,10 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         chooseLoginResumeTarget,
         resumedChartWorkspaceTab,
+        normalizeWorkspaceResume,
+        normalizeWorkspaceField,
+        unlockReturnsToChartPage,
+        applyWorkspaceFieldRecord,
         loginResumeMessage,
         formatResumeDay,
         isVisitSessionActive,

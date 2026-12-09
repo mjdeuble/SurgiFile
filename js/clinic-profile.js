@@ -29,8 +29,26 @@ function emptyClinicProfile() {
         urgentAdvice: 'If you have heavy bleeding that will not stop, rapidly spreading infection, shortness of breath, or feel severely unwell, seek urgent care (this clinic if open, your GP, or a hospital emergency department). Take this sheet with you.',
         histoWaitGreenDays: DEFAULT_HISTO_WAIT_GREEN_DAYS,
         histoWaitOrangeDays: DEFAULT_HISTO_WAIT_ORANGE_DAYS,
+        idleLockEnabled: true,
+        idleLockMinutes: DEFAULT_IDLE_LOCK_MINUTES,
         timeZone: 'Australia/Brisbane',
         updatedAt: ''
+    };
+}
+
+const DEFAULT_IDLE_LOCK_MINUTES = 15;
+const MAX_IDLE_LOCK_MINUTES = 240;
+
+function clinicIdleLockSettings(src) {
+    const p = src || (typeof clinicProfile !== 'undefined' ? clinicProfile : null) || {};
+    const enabled = p.idleLockEnabled !== false && p.idleLockEnabled !== 'false' && p.idleLockEnabled !== 0;
+    let minutes = Math.round(Number(p.idleLockMinutes));
+    if (!Number.isFinite(minutes)) minutes = DEFAULT_IDLE_LOCK_MINUTES;
+    minutes = Math.min(MAX_IDLE_LOCK_MINUTES, Math.max(1, minutes));
+    return {
+        enabled,
+        minutes,
+        ms: enabled ? minutes * 60 * 1000 : 0
     };
 }
 
@@ -112,6 +130,8 @@ async function loadClinicProfile() {
             urgentAdvice: String(data.urgentAdvice || emptyClinicProfile().urgentAdvice).trim(),
             histoWaitGreenDays: wait.green,
             histoWaitOrangeDays: wait.orange,
+            idleLockEnabled: clinicIdleLockSettings(data).enabled,
+            idleLockMinutes: clinicIdleLockSettings(data).minutes,
             timeZone: clinicTimeZone(data)
         };
     } catch (err) {
@@ -139,6 +159,9 @@ async function saveClinicProfile(profile) {
     const wait = clinicHistoWaitThresholds(next);
     next.histoWaitGreenDays = wait.green;
     next.histoWaitOrangeDays = wait.orange;
+    const idle = clinicIdleLockSettings(next);
+    next.idleLockEnabled = idle.enabled;
+    next.idleLockMinutes = idle.minutes;
     next.timeZone = clinicTimeZone(next);
     await writeTextFile(vaultRootHandle, clinicProfileFileName(), JSON.stringify(next, null, 2));
     clinicProfile = next;
@@ -338,6 +361,11 @@ function fillClinicProfileSettingsFields() {
     const wait = clinicHistoWaitThresholds();
     fill('clinicHistoWaitGreenDays', String(wait.green));
     fill('clinicHistoWaitOrangeDays', String(wait.orange));
+    const idle = clinicIdleLockSettings();
+    const lock = document.getElementById('clinicIdleLockEnabled');
+    if (lock) lock.checked = idle.enabled;
+    fill('clinicIdleLockMinutes', String(idle.minutes));
+    if (typeof syncIdleLockMinutesField === 'function') syncIdleLockMinutesField();
     const zone = clinicTimeZone();
     const select = document.getElementById('clinicTimeZone');
     const custom = document.getElementById('clinicTimeZoneCustom');
@@ -346,6 +374,12 @@ function fillClinicProfileSettingsFields() {
     if (select) select.value = known ? zone : '__other__';
     if (custom) custom.value = known ? '' : zone;
     if (wrap) wrap.classList.toggle('hidden', !!known);
+}
+
+function syncIdleLockMinutesField() {
+    const enabled = document.getElementById('clinicIdleLockEnabled');
+    const minutes = document.getElementById('clinicIdleLockMinutes');
+    if (minutes) minutes.disabled = !(enabled && enabled.checked);
 }
 
 function syncClinicTimeZoneCustomField() {
@@ -453,9 +487,14 @@ async function saveClinicProfileFromModal() {
                 urgentAdvice: document.getElementById('clinicProfileUrgent')?.value,
                 histoWaitGreenDays: document.getElementById('clinicHistoWaitGreenDays')?.value,
                 histoWaitOrangeDays: document.getElementById('clinicHistoWaitOrangeDays')?.value,
+                idleLockEnabled: !!document.getElementById('clinicIdleLockEnabled')?.checked,
+                idleLockMinutes: document.getElementById('clinicIdleLockMinutes')?.value,
                 timeZone: zonePick.zone
             });
             if (typeof fillClinicProfileSettingsFields === 'function') fillClinicProfileSettingsFields();
+            if (typeof startVaultIdleLock === 'function' && typeof isVaultLoggedIn === 'function' && isVaultLoggedIn()) {
+                startVaultIdleLock();
+            }
             if (typeof renderChartLesionTree === 'function') renderChartLesionTree();
             if (typeof renderPracticeTree === 'function') renderPracticeTree();
             if (progress) progress('Clinic details saved', 1);
@@ -493,6 +532,9 @@ function clinicProfileHasContacts() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         emptyClinicProfile,
-        clinicTimeZone
+        clinicTimeZone,
+        clinicIdleLockSettings,
+        DEFAULT_IDLE_LOCK_MINUTES,
+        MAX_IDLE_LOCK_MINUTES
     };
 }

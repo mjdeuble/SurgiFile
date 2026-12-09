@@ -260,7 +260,10 @@ async function lockVaultSession() {
                 await saveCurrentVisitNotes();
             }
         }
-        if (typeof persistUiSession === 'function') {
+        if (typeof persistWorkspaceResume === 'function') {
+            const resume = typeof captureWorkspaceResume === 'function' ? captureWorkspaceResume() : null;
+            await persistWorkspaceResume(resume);
+        } else if (typeof persistUiSession === 'function') {
             await persistUiSession(hasCurrentPatient() ? currentPatient.chartId : '');
         }
         if (typeof waitForPendingVaultWrites === 'function') {
@@ -710,6 +713,7 @@ function updateAuthHeader() {
     }
     if (!signedIn) closeHeaderAuthMenu();
     updateAuthModalCloseButton();
+    updateVaultIdleHelp();
 }
 
 function openAuthModal() {
@@ -985,7 +989,10 @@ async function afterVaultLogin() {
         const resumeKind = typeof resumeLastChartAfterLogin === 'function'
             ? await resumeLastChartAfterLogin()
             : false;
-        if (!resumeKind && typeof switchWorkspaceTab === 'function') {
+        const stayed = typeof restoreWorkspaceAfterUnlock === 'function'
+            ? await restoreWorkspaceAfterUnlock()
+            : false;
+        if (!resumeKind && !stayed && typeof switchWorkspaceTab === 'function') {
             switchWorkspaceTab('management');
         }
         startVaultIdleLock();
@@ -1039,10 +1046,31 @@ async function initAuthModule() {
     openAuthModal();
 }
 
-const VAULT_IDLE_MS = 15 * 60 * 1000;
 let vaultIdleTimer = null;
 let vaultIdleLastAt = 0;
 let vaultIdleListenersBound = false;
+
+function vaultIdleLockSettings() {
+    if (typeof clinicIdleLockSettings === 'function') return clinicIdleLockSettings();
+    return { enabled: true, minutes: 15, ms: 15 * 60 * 1000 };
+}
+
+function vaultIdleLockToast() {
+    const minutes = vaultIdleLockSettings().minutes;
+    return 'Locked after ' + minutes + ' minute' + (minutes === 1 ? '' : 's') + ' of inactivity.';
+}
+
+function updateVaultIdleHelp() {
+    const el = document.getElementById('headerAuthIdleHelp');
+    if (!el) return;
+    const settings = vaultIdleLockSettings();
+    const lockSentence = settings.enabled
+        ? ('The vault also locks after ' + settings.minutes + ' minute' + (settings.minutes === 1 ? '' : 's') + ' of inactivity. Change that in Clinic settings.')
+        : 'Inactivity lock is off. Lock the vault from this menu when you leave the desk. Turn it on in Clinic settings.';
+    el.textContent = 'Click to sign in. After sign-in, use this menu to change the vault password or lock. '
+        + lockSentence
+        + ' Closing the tab cannot finish a save — lock Windows when you leave the desk.';
+}
 
 function stopVaultIdleTimer() {
     if (vaultIdleTimer) {
@@ -1053,27 +1081,36 @@ function stopVaultIdleTimer() {
 
 function startVaultIdleLock() {
     if (!isVaultLoggedIn()) return;
+    updateVaultIdleHelp();
+    const ms = vaultIdleLockSettings().ms;
+    if (!ms) {
+        stopVaultIdleTimer();
+        vaultIdleLastAt = 0;
+        return;
+    }
     vaultIdleLastAt = Date.now();
     bumpVaultIdleTimer();
 }
 
 function bumpVaultIdleTimer() {
-    if (!isVaultLoggedIn() || vaultPasswordChangeBusy) return;
+    const ms = vaultIdleLockSettings().ms;
+    if (!isVaultLoggedIn() || vaultPasswordChangeBusy || !ms) return;
     vaultIdleLastAt = Date.now();
     stopVaultIdleTimer();
     vaultIdleTimer = setTimeout(() => {
-        if (!isVaultLoggedIn()) return;
+        if (!isVaultLoggedIn() || !vaultIdleLockSettings().ms) return;
         lockVaultSession().then(() => {
-            showToast('Locked after 15 minutes of inactivity.');
+            showToast(vaultIdleLockToast());
         });
-    }, VAULT_IDLE_MS);
+    }, ms);
 }
 
 function checkVaultIdleOnVisible() {
-    if (document.visibilityState !== 'visible' || !isVaultLoggedIn() || vaultPasswordChangeBusy) return;
-    if (Date.now() - vaultIdleLastAt >= VAULT_IDLE_MS) {
+    const ms = vaultIdleLockSettings().ms;
+    if (document.visibilityState !== 'visible' || !isVaultLoggedIn() || vaultPasswordChangeBusy || !ms) return;
+    if (Date.now() - vaultIdleLastAt >= ms) {
         lockVaultSession().then(() => {
-            showToast('Locked after 15 minutes of inactivity.');
+            showToast(vaultIdleLockToast());
         });
         return;
     }
