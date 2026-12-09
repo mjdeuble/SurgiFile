@@ -241,10 +241,6 @@ function generateEMRNotePlainText(options) {
         : `=== SKIN EXAMINATION CLINICAL NOTE (${dateStr}) ===\n\n`;
     let txt = title;
 
-    if (remote && consultLabel) {
-        txt += `- Consult type: ${consultLabel}.\n\n`;
-    }
-
     if (!remote && typeof visitConsultType !== 'undefined' && visitConsultType === 'face_to_face' && typeof isBedSanitised !== 'undefined' && isBedSanitised) {
         txt += `- Pre-Exam Sanitation: Couch sanitised, disposable liner fitted, dermatoscope disinfected.\n\n`;
     }
@@ -1470,6 +1466,7 @@ function toggleNotePreviewModal() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         reviewEventIsToday,
+        generateEMRNotePlainText,
         noteIsPhoneOrChartReview,
         clinicalNoteWithoutAreaPrep,
         chartReviewTodayNotes,

@@ -11,7 +11,8 @@ const {
     formatChartReviewIdentityLines,
     formatChartReviewLesionBlock,
     formatChartReviewLesionsSection,
-    clinicalNoteWithoutAreaPrep
+    clinicalNoteWithoutAreaPrep,
+    generateEMRNotePlainText
 } = require('../js/outputs.js');
 
 let failed = 0;
@@ -191,8 +192,6 @@ eq(grouped.includes('4.00'), false, 'the episode code is not written in the note
 const phoneNote = [
     '=== PHONE CONSULT CLINICAL NOTE (10/12/2026) ===',
     '',
-    '- Consult type: Phone consult.',
-    '',
     '- Pre-Exam Sanitation: Couch sanitised, disposable liner fitted, dermatoscope disinfected.',
     '',
     '=== OPERATIVE NOTE ===',
@@ -211,7 +210,41 @@ eq(cleaned.includes('- Prep:'), false, 'phone and chart review drop the prep lin
 eq(cleaned.includes('Anesthetic: Lignocaine'), true, 'the anaesthetic line stays');
 eq(cleaned.includes('Findings: A 6mm lesion excised.'), true, 'the findings stay');
 eq(cleaned.includes('sterilising the area at home'), true, 'a written note stays');
-eq(cleaned.includes('Consult type: Phone consult.'), true, 'the consult type stays');
+eq(cleaned.includes('=== PHONE CONSULT CLINICAL NOTE (10/12/2026) ==='), true, 'the phone heading stays');
+eq(cleaned.includes('Consult type:'), false, 'the phone note does not repeat the consult type');
+
+global.document = { querySelector: () => null, getElementById: () => null };
+global.patientConcerns = [];
+global.procedureSession = {};
+global.lesions = [];
+global.isTopicalPlan = () => false;
+global.sessionBiopsyCount = () => 0;
+global.visitConsultTypeLabel = (type) => {
+    const key = type || global.visitConsultType;
+    if (key === 'phone') return 'Phone consult';
+    if (key === 'chart_review') return 'Chart review';
+    if (key === 'face_to_face') return 'Face to face';
+    return '';
+};
+global.isRemoteOrDeskConsult = () => global.visitConsultType === 'phone' || global.visitConsultType === 'chart_review';
+global.visitConsultType = 'phone';
+const phoneGenerated = generateEMRNotePlainText();
+eq(phoneGenerated.startsWith('=== PHONE CONSULT CLINICAL NOTE ('), true, 'a phone note keeps its heading');
+eq(phoneGenerated.includes('Consult type:'), false, 'a phone note drops the consult type line');
+global.visitConsultType = 'chart_review';
+const reviewGenerated = generateEMRNotePlainText();
+eq(reviewGenerated.startsWith('=== CHART REVIEW CLINICAL NOTE ('), true, 'a chart review keeps its heading');
+eq(reviewGenerated.includes('Consult type:'), false, 'a chart review drops the consult type line');
+global.visitConsultType = 'face_to_face';
+global.isBedSanitised = true;
+global.noPatientConcerns = false;
+global.formatExamFindingsPlainText = () => '';
+global.generateRegionalClearanceSummary = () => '';
+global.generateHistologyResultEmrSection = () => '';
+const faceGenerated = generateEMRNotePlainText();
+eq(faceGenerated.startsWith('=== SKIN EXAMINATION CLINICAL NOTE ('), true, 'a face-to-face note keeps its heading');
+eq(faceGenerated.includes('Pre-Exam Sanitation:'), true, 'a face-to-face note still records sanitation');
+eq(faceGenerated.includes('Consult type:'), false, 'a face-to-face note has no consult type line');
 
 if (failed) {
     console.error('\n' + failed + ' failing check(s)');
