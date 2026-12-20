@@ -598,8 +598,13 @@ function generateAftercareHtml() {
         table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 10pt; }
         th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
         th { background: #f1f5f9; font-size: 8.5pt; text-transform: uppercase; }
-        ul { margin: 4px 0 8px 18px; padding: 0; }
+        ul, ol { margin: 4px 0 8px 18px; padding: 0; }
         li { margin-bottom: 5px; }
+        .topical-handout { font-size: 12pt; }
+        .topical-handout h2 { font-size: 12.5pt; margin: 14px 0 6px; color: #1e3a8a; }
+        .topical-handout .figure svg { width: 100%; height: auto; }
+        .topical-handout .sources { font-size: 8.5pt; color: #475569; }
+        .topical-handout table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
         .flag { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px 12px; margin: 12px 0; }
         .clinic-box { background: #eff6ff; border: 1px solid #93c5fd; padding: 10px 12px; margin: 12px 0; }
         .actions { margin: 0 0 14px; }
@@ -637,6 +642,7 @@ function generateAftercareHtml() {
     ])}
 
     ${treatmentHtml}
+    ${typeof patientEducationAdviceSections === 'function' ? patientEducationAdviceSections(list) : ''}
     ${sutureHtml}
     ${siteHtml}
 
@@ -763,7 +769,14 @@ function aftercarePreviewSummaryLines(list) {
         monitor: 'Lesion observation',
         recall: 'Recommended review interval'
     };
-    return topics.map((id) => labels[id] || id);
+    const lines = topics.map((id) => labels[id] || id);
+    if (typeof patientEducationRecommendedIds === 'function') {
+        patientEducationRecommendedIds(list).forEach((id) => {
+            const sheet = typeof PATIENT_EDUCATION_SHEETS !== 'undefined' ? PATIENT_EDUCATION_SHEETS[id] : null;
+            if (sheet) lines.push(sheet.title + ' handout, with a drawing to shade');
+        });
+    }
+    return lines;
 }
 
 function openAftercarePreviewModal(options) {

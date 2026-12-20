@@ -1,5 +1,6 @@
 /* Patient education sheets printed from the open chart.
-   Sun protection and nicotinamide, the depth of AK / IEC / SCC, and field damage. */
+   Sun protection and nicotinamide, the depth of AK / IEC / SCC, field damage,
+   and the Efudix and Efudix-plus-calcipotriol handouts. */
 
 const PATIENT_EDUCATION_SHEETS = {
     sun: {
@@ -16,6 +17,16 @@ const PATIENT_EDUCATION_SHEETS = {
         id: 'field',
         title: 'Field damage and topical treatment',
         shortTitle: 'Field damage'
+    },
+    efudix: {
+        id: 'efudix',
+        title: 'Efudix cream',
+        shortTitle: 'Efudix'
+    },
+    'efudix-calcipotriol': {
+        id: 'efudix-calcipotriol',
+        title: 'Efudix and calcipotriol',
+        shortTitle: 'Efudix and calcipotriol'
     }
 };
 
@@ -220,6 +231,148 @@ function patientEducationDepthBody() {
         <p class="sources">Depth and rates used here follow published descriptions of keratinocyte lesions: actinic keratosis atypia in the lower epidermis and a progression of about 0.1% per lesion per year; intraepidermal carcinoma as full-thickness epidermal atypia with about 2–5% later becoming invasive if untreated; invasive squamous cell carcinoma once the dermis is involved. Cancer Council Australia describes the epidermis and dermis in the same way.</p>`;
 }
 
+function patientEducationShadeMapSvg() {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 280" role="img" aria-label="Outline drawings of a face, a scalp, and the backs of the hands. The doctor shades the skin to treat.">
+        <rect width="680" height="280" fill="#ffffff"/>
+        <text x="110" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Face</text>
+        <text x="320" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Scalp</text>
+        <text x="545" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Backs of the hands</text>
+        <ellipse cx="110" cy="130" rx="62" ry="78" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M78 108 Q110 96 142 108" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="88" cy="128" r="4" fill="none" stroke="#0f172a"/>
+        <circle cx="132" cy="128" r="4" fill="none" stroke="#0f172a"/>
+        <path d="M110 136 L104 158 L116 158 Z" fill="none" stroke="#0f172a"/>
+        <path d="M92 178 Q110 190 128 178" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M48 120 Q40 140 52 158" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M172 120 Q180 140 168 158" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+        <ellipse cx="320" cy="128" rx="70" ry="78" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M262 150 Q320 188 378 150" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+        <text x="320" y="132" text-anchor="middle" font-size="11" fill="#334155">Top of the head</text>
+        <path d="M448 168 Q446 128 458 118 L458 78 Q458 66 468 66 Q478 66 478 78 L478 112 L482 70 Q482 58 492 58 Q502 58 502 70 L502 114 L508 74 Q508 62 518 62 Q528 62 528 74 L528 118 L534 86 Q534 76 544 76 Q554 76 554 88 L550 140 Q548 176 530 196 L478 196 Q452 190 448 168 Z" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M448 150 Q430 146 428 128 Q426 112 442 112 Q454 114 456 132" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M548 168 Q546 128 558 118 L558 78 Q558 66 568 66 Q578 66 578 78 L578 112 L582 70 Q582 58 592 58 Q602 58 602 70 L602 114 L608 74 Q608 62 618 62 Q628 62 628 74 L628 118 L634 86 Q634 76 644 76 Q654 76 654 88 L650 140 Q648 176 630 196 L578 196 Q552 190 548 168 Z" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M548 150 Q530 146 528 128 Q526 112 542 112 Q554 114 556 132" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <text x="340" y="248" text-anchor="middle" font-size="12" fill="#0f172a">Doctor: shade the skin to treat. Patient: put the cream only on the shaded skin.</text>
+        <text x="340" y="268" text-anchor="middle" font-size="11" fill="#334155">If another area is planned, write it here: ______________________________</text>
+    </svg>`;
+}
+
+function patientEducationCourseNote(id) {
+    const list = typeof aftercareAdviceLesions === 'function'
+        ? aftercareAdviceLesions()
+        : [];
+    const bits = (Array.isArray(list) ? list : [])
+        .filter((lesion) => lesion && lesion.topicalDecision === id)
+        .map((lesion) => {
+            const site = String(lesion.location || '').trim();
+            const course = id === 'efudix' && typeof formatEfudixCourseText === 'function'
+                ? formatEfudixCourseText(lesion)
+                : (id === 'efudix-calcipotriol' && typeof formatComboCourseText === 'function'
+                    ? formatComboCourseText(lesion)
+                    : '');
+            return [site, course].filter(Boolean).join(': ');
+        })
+        .filter(Boolean);
+    if (!bits.length) return '';
+    return `<p><strong>Recorded today:</strong> ${patientEducationEsc(bits.join('; '))}.</p>`;
+}
+
+function patientEducationPlanBox(kind) {
+    const waitRow = kind === 'combo'
+        ? `<tr><td>After Efudix, wait before calcipotriol?</td><td>No &nbsp;&nbsp; Yes, wait ________ minutes</td></tr>
+           <tr><td>What the pharmacy supplied</td><td>One compounded cream &nbsp;&nbsp; Two separate products</td></tr>`
+        : '';
+    return `<table>
+        <tbody>
+            <tr><td>Skin to treat</td><td>As shaded on the drawing, or: ________________________</td></tr>
+            <tr><td>How often</td><td>________________________</td></tr>
+            <tr><td>How many days</td><td>________________________</td></tr>
+            <tr><td>Start date</td><td>________________________</td></tr>
+            ${waitRow}
+        </tbody>
+    </table>`;
+}
+
+function patientEducationEfudixBody() {
+    return `
+        <p>Efudix is a prescription cream. The active ingredient is fluorouracil 5%. In Australia it is registered for solar keratoses, also called sunspots, and for Bowen’s disease. Your doctor has chosen the skin to treat. This sheet tells you how to use the cream. The plan written below is the one to follow.</p>
+        ${patientEducationCourseNote('efudix')}
+        <h2>Your plan</h2>
+        ${patientEducationPlanBox('efudix')}
+        <div class="figure">${patientEducationShadeMapSvg()}</div>
+        <h2>Where to put the cream</h2>
+        <p>Spread a thin layer over the whole shaded area. Do not dab only the rough spots. Sun damage can sit in the skin between the spots you can see. Put the cream only on the skin your doctor marked.</p>
+        <p>Treat no more than about 23 cm by 23 cm at one time. If a larger area needs treatment, your doctor will ask you to treat one section, then the next.</p>
+        <h2>How to put it on</h2>
+        <ol>
+            <li>Wash the skin with lukewarm water. Soap and other cleansers can sting as the course goes on.</li>
+            <li>Pat the skin dry with a soft white paper towel. Wait 15 minutes so the skin is dry.</li>
+            <li>Use a non-metal applicator, a cotton bud, or a rubber glove. Smooth on a thin film. Do not use a thick coat.</li>
+            <li>Keep the cream off the eyes, eyelids, nostrils, and lips. Take care near the mouth and the folds beside the nose.</li>
+            <li>Do not put Efudix on broken skin or open cuts.</li>
+            <li>Wash your hands well straight after, unless your hands are the skin being treated.</li>
+            <li>Do not cover the area unless your doctor tells you to.</li>
+        </ol>
+        <h2>When to put it on</h2>
+        <p>Use it as often, and for as many days, as written on this sheet. The Australian product information says once or twice a day, and that a course for sunspots is usually 3 to 4 weeks, until the skin reaches the raw, crusted stage, unless your doctor tells you to stop. Australian primary-care guidance often uses twice a day for 2 to 4 weeks. Follow the plan on this sheet if it differs.</p>
+        <p>If you use it twice a day, put it on in the morning and again in the late afternoon or early evening. Do not put it on just before bed. Leave about 1½ to 2 hours before bed, so the cream does not rub onto the pillow.</p>
+        <p>If you miss a dose and it is almost time for the next one, skip the missed dose. Do not put on extra cream to make up for it.</p>
+        <h2>What the skin usually does</h2>
+        <p>Expect the skin to look worse before it looks better. Redness often starts in 3 to 5 days. Blistering, peeling, and cracking often follow in 11 to 14 days, with some soreness. The treated skin then flakes away. Some redness can last after you stop. Healing is often complete 1 to 2 months after the end of treatment. Skin just outside the treated area can also turn red, then settle.</p>
+        <p>Do not stop only because the skin has turned red, unless your doctor tells you to pause. Stopping early can leave more of the sun damage behind.</p>
+        <h2>Sun, and other products</h2>
+        <p>Efudix makes the skin more sensitive to sunlight. Limit sun during treatment and just after it. Wear a wide-brimmed hat and clothing that covers the skin. The consumer leaflet asks for a broad-spectrum sunscreen of SPF 30 or higher on skin that is not being treated, and says to keep sunscreen, cosmetics, and other creams off the treatment area unless your doctor says otherwise. This clinic’s sun sheet asks for SPF 50 or SPF 50+.</p>
+        <h2>Do not use Efudix if</h2>
+        <ul>
+            <li>You are pregnant, or you might become pregnant during the course. Stop and tell your doctor if you become pregnant while using it.</li>
+            <li>You are breastfeeding. The consumer leaflet says nursing mothers should avoid Efudix.</li>
+            <li>You have been told you have dihydropyrimidine dehydrogenase (DPD) enzyme deficiency.</li>
+            <li>You are allergic to fluorouracil or to an ingredient in the cream.</li>
+        </ul>
+        <p>Tell your doctor if you have rosacea or another inflamed skin condition, or if you work outdoors for long periods.</p>
+        <h2>Pets, storage, and leftover cream</h2>
+        <p>Keep the tube, and the skin you have treated, away from pets. Efudix can be fatal if a pet licks it. Store the tube below 30°C, away from heat. Keep it away from children. Take unused cream to a pharmacy. Do not use leftover cream on a spot that has not been checked.</p>
+        <h2>When to get help</h2>
+        <p>Telephone the clinic, or send a clear photograph, if pain is severe, the reaction spreads well beyond the marked skin, cream gets into an eye, or you are unsure whether to pause. Say that you are using Efudix, which area you are treating, and how many days you have used it.</p>
+        <p>Stop the cream and get urgent care if you have severe stomach pain, cramps, bloody diarrhoea, vomiting, a sore mouth or tongue, or fever and chills. If the cream is swallowed, or you think you have used far too much, telephone the Poisons Information Centre on 13 11 26, or go to an emergency department.</p>
+        <p class="sources">Sources: Australian Product Information and Consumer Medicine Information for Efudix (fluorouracil 5% cream), revised October 2023, including the application steps, the 500 square centimetre limit, the usual 3 to 4 week course, pregnancy, breastfeeding, DPD deficiency, pets, and the serious symptoms that need urgent care. Cancer Council Australia, chemotherapy cream for sunspots, updated December 2026. Ayesa, Australian Journal of General Practice, August 2024, on field treatment and the need for written instructions. Adamson, Chong and Foley, Medicine Today, July 2023. Written in plain language, following the Australian Commission on Safety and Quality in Health Care advice on health information for consumers.</p>`;
+}
+
+function patientEducationComboBody() {
+    return `
+        <p>This treatment uses two medicines on the same sun-damaged skin: Efudix cream (fluorouracil 5%) and calcipotriol. Calcipotriol is a vitamin D–like medicine registered in Australia for psoriasis. Using it with Efudix for sunspots is off label. That means this combined use is not the registered use of either product on its own. Your doctor should have explained that. A pharmacy may give you one compounded cream, or two separate products. Use only what this clinic prescribed.</p>
+        ${patientEducationCourseNote('efudix-calcipotriol')}
+        <h2>Your plan</h2>
+        ${patientEducationPlanBox('combo')}
+        <div class="figure">${patientEducationShadeMapSvg()}</div>
+        <h2>Where to put it</h2>
+        <p>Put the treatment only on the shaded skin. Cover the whole marked area, not only the rough spots. Keep it off the eyes, eyelids, nostrils, and lips. Wash your hands after, unless your hands are the skin being treated.</p>
+        <h2>If the pharmacy gave you one compounded cream</h2>
+        <p>Use that one cream only. Do not add a second tube. Spread a thin layer on the shaded skin, as often and for as many days as written on this sheet. Australian primary-care guidance describes a compounded cream of fluorouracil 5% and calcipotriol 0.005%, used twice a day, often for 4 days on the face and 6 days on the scalp or body. Some people need longer. The days written on this sheet are the course to follow.</p>
+        <h2>If the pharmacy gave you two separate products</h2>
+        <ol>
+            <li>Put Efudix on first. Spread a thin layer on the shaded skin.</li>
+            <li>Then put calcipotriol on the same skin, in a similar thin layer.</li>
+            <li>Wait between the two only if your doctor marked “Yes” on this sheet. If a wait is marked, leave Efudix on for the number of minutes written, then put on the calcipotriol.</li>
+            <li>Do not mix the two tubes at home unless your doctor or pharmacist told you to.</li>
+        </ol>
+        <p>The first trial of this combination, published in 2017, used a cream that a pharmacy had already mixed, twice a day for 4 days. It did not ask patients to put on two products one after the other. A current UK trial protocol puts fluorouracil on first, leaves it for 5 minutes, then puts calcipotriol on the same skin. UK instructions have not all said the same thing. Australian guidance describes a compounded cream and does not set a wait. Follow the method marked on this sheet.</p>
+        <h2>What the skin usually does</h2>
+        <p>The reaction is often stronger, and starts sooner, than with Efudix alone. Redness, soreness, and crusting can appear during the short course and in the days after you stop. Australian primary-care guidance says the peak reaction is often about 2 days after the cream is stopped, and suggests a review around day 6 for the face or day 8 for the body. Your doctor may set a different review. Do not stop early only because the skin looks red, unless your doctor tells you to pause.</p>
+        <h2>The same Efudix cautions still apply</h2>
+        <ul>
+            <li>Do not use this treatment if you are pregnant, might become pregnant, or are breastfeeding, unless your doctor has told you otherwise. Efudix is contraindicated in pregnancy.</li>
+            <li>Do not use it if you have DPD enzyme deficiency, or if you are allergic to fluorouracil or calcipotriol.</li>
+            <li>Tell your doctor if you have a disorder of calcium in the blood. Calcipotriol product information for psoriasis advises against use when calcium metabolism is abnormal. Use only the area and the days prescribed.</li>
+            <li>Limit sun during and just after the course. Keep the treated skin away from pets. Fluorouracil cream can be fatal if a pet licks it.</li>
+            <li>Store the products as the labels say. Take leftovers to a pharmacy.</li>
+        </ul>
+        <h2>When to get help</h2>
+        <p>Telephone the clinic, or send a photograph, if pain is severe, the skin breaks down widely, the eyes swell, or you feel unwell. Say that you are using Efudix and calcipotriol, which area you treated, and how many days you have used it.</p>
+        <p>Stop and get urgent care for severe stomach pain, bloody diarrhoea, vomiting, a sore mouth, or fever and chills. If a product is swallowed, telephone the Poisons Information Centre on 13 11 26.</p>
+        <p class="sources">Sources: Ayesa, Australian Journal of General Practice, August 2024, on the off-label compounded combination, twice-daily use, 4 days on the face and 6 days on the scalp or body, and review timing. Cunningham and colleagues, Journal of Clinical Investigation, 2017, the randomised trial of pharmacy-mixed calcipotriol and fluorouracil for 4 days. Australian Product Information and Consumer Medicine Information for Efudix, October 2023. Daivonex (calcipotriol) is registered in Australia for psoriasis; calcium-metabolism caution is taken from calcipotriol product information. UK difference: the SPOT-IT trial protocol (ISRCTN80116429) applies fluorouracil, waits 5 minutes, then applies calcipotriol. Australian guidance describes a compounded cream and does not set that wait. Written in plain language, following the Australian Commission on Safety and Quality in Health Care advice on health information for consumers.</p>`;
+}
+
 function patientEducationFieldBody() {
     return `
         <p>Actinic keratoses rarely sit as a single rough spot on otherwise fresh skin. Years of ultraviolet light change a whole area: the scalp, the forehead, the ears, the backs of the hands, or the forearms. Doctors call that area a field. Some of the damage you can see and feel. A lot of it is still flat, between the rough spots.</p>
@@ -245,7 +398,28 @@ function patientEducationBody(id) {
     if (id === 'sun') return patientEducationSunBody();
     if (id === 'depth') return patientEducationDepthBody();
     if (id === 'field') return patientEducationFieldBody();
+    if (id === 'efudix') return patientEducationEfudixBody();
+    if (id === 'efudix-calcipotriol') return patientEducationComboBody();
     return '';
+}
+
+function patientEducationRecommendedIds(list) {
+    const ids = [];
+    (Array.isArray(list) ? list : []).forEach((lesion) => {
+        const decision = lesion && lesion.topicalDecision;
+        if ((decision === 'efudix' || decision === 'efudix-calcipotriol') && !ids.includes(decision)) {
+            ids.push(decision);
+        }
+    });
+    return ids;
+}
+
+function patientEducationAdviceSections(list) {
+    return patientEducationRecommendedIds(list).map((id) => {
+        const sheet = PATIENT_EDUCATION_SHEETS[id];
+        return `<div class="section-head">${patientEducationEsc(sheet.title)} handout</div>
+            <div class="topical-handout">${patientEducationBody(id)}</div>`;
+    }).join('');
 }
 
 function patientEducationHtml(id, context) {
@@ -265,13 +439,13 @@ function patientEducationHtml(id, context) {
     <meta charset="UTF-8">
     <title>${patientEducationEsc(sheet.title)}</title>
     <style>
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.45; color: #0f172a; margin: 12mm; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.45; color: #0f172a; margin: 12mm; }
         h1 { font-size: 16pt; margin: 0 0 4px; }
         h2 { font-size: 12.5pt; margin: 16px 0 6px; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px; }
         p { margin: 0 0 8px; }
-        ul { margin: 4px 0 10px 18px; padding: 0; }
+        ul, ol { margin: 4px 0 10px 18px; padding: 0; }
         li { margin-bottom: 4px; }
-        table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 10pt; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 12pt; }
         th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
         th { background: #f1f5f9; }
         .meta { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 6px 12px; border: 1.5px solid #0f172a; padding: 8px 10px; margin: 10px 0 14px; font-size: 10.5pt; }
@@ -343,6 +517,8 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         PATIENT_EDUCATION_SHEETS,
         patientEducationHtml,
-        patientEducationEsc
+        patientEducationEsc,
+        patientEducationRecommendedIds,
+        patientEducationAdviceSections
     };
 }

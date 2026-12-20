@@ -3,7 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const {
     PATIENT_EDUCATION_SHEETS,
-    patientEducationHtml
+    patientEducationHtml,
+    patientEducationRecommendedIds,
+    patientEducationAdviceSections
 } = require('../js/patient-education.js');
 
 let failed = 0;
@@ -35,7 +37,7 @@ function lacks(html, needle, label) {
     }
 }
 
-eq(Object.keys(PATIENT_EDUCATION_SHEETS).sort().join(','), 'depth,field,sun', 'three education sheets');
+eq(Object.keys(PATIENT_EDUCATION_SHEETS).sort().join(','), 'depth,efudix,efudix-calcipotriol,field,sun', 'five education sheets');
 eq(patientEducationHtml('missing'), '', 'an unknown sheet is empty');
 
 const identity = {
@@ -87,10 +89,43 @@ const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 has(index, 'printPatientEducation(\'sun\')', 'the chart prints the sun sheet');
 has(index, 'printPatientEducation(\'depth\')', 'the chart prints the depth chart');
 has(index, 'printPatientEducation(\'field\')', 'the chart prints the field sheet');
-has(index, 'js/patient-education.js?v=239', 'the education script is on the chart page');
+has(index, 'printPatientEducation(\'efudix\')', 'the chart prints the Efudix handout');
+has(index, 'printPatientEducation(\'efudix-calcipotriol\')', 'the chart prints the combination handout');
+has(index, 'js/patient-education.js?v=240', 'the education script is on the chart page');
+
+const efudix = patientEducationHtml('efudix', identity);
+has(efudix, 'fluorouracil 5%', 'the Efudix sheet names the cream');
+has(efudix, 'Doctor: shade the skin to treat', 'the Efudix sheet has a drawing the doctor can shade');
+has(efudix, '<svg', 'the Efudix sheet includes the drawing');
+has(efudix, '23 cm by 23 cm', 'the Efudix sheet keeps the product area limit');
+has(efudix, '1½ to 2 hours before bed', 'the Efudix sheet keeps the bedtime instruction');
+has(efudix, 'DPD', 'the Efudix sheet names DPD deficiency');
+has(efudix, '13 11 26', 'the Efudix sheet gives the Poisons Information number');
+has(efudix, 'fatal if a pet licks it', 'the Efudix sheet warns about pets');
+lacks(efudix, 'calcipotriol', 'the Efudix sheet does not add the second medicine');
+
+const combo = patientEducationHtml('efudix-calcipotriol', identity);
+has(combo, 'off label', 'the combination sheet says the combined use is off label');
+has(combo, 'Put Efudix on first', 'the combination sheet puts Efudix on first');
+has(combo, 'Wait between the two only if your doctor marked', 'the wait is used only when the doctor marks it');
+has(combo, 'one compounded cream', 'the combination sheet covers a compounded cream');
+has(combo, 'Doctor: shade the skin to treat', 'the combination sheet has a drawing the doctor can shade');
+has(combo, '5 minutes', 'the combination sheet says where a UK protocol waits');
+has(combo, 'does not set a wait', 'the combination sheet says Australian guidance does not set a wait');
+has(combo, 'disorder of calcium', 'the combination sheet mentions calcium disorders');
+
+eq(patientEducationRecommendedIds([{ topicalDecision: 'efudix' }, { topicalDecision: 'aldara' }]).join(','), 'efudix', 'Efudix advice selects the Efudix handout');
+eq(patientEducationRecommendedIds([{ topicalDecision: 'efudix-calcipotriol' }]).join(','), 'efudix-calcipotriol', 'combination advice selects the combination handout');
+eq(patientEducationRecommendedIds([{ topicalDecision: 'cryotherapy' }]).join(','), '', 'other topical treatment does not add these handouts');
+has(patientEducationAdviceSections([{ topicalDecision: 'efudix' }]), 'Efudix cream handout', 'printed advice includes the Efudix handout');
+has(patientEducationAdviceSections([{ topicalDecision: 'efudix-calcipotriol' }]), 'Efudix and calcipotriol handout', 'printed advice includes the combination handout');
+lacks(patientEducationAdviceSections([{ topicalDecision: 'pdt' }]), 'handout', 'printed advice leaves these handouts off other plans');
+
+const aftercare = fs.readFileSync(path.join(__dirname, '..', 'js', 'aftercare.js'), 'utf8');
+has(aftercare, 'patientEducationAdviceSections', 'patient advice includes the matching topical handout');
 
 const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-has(sw, "const CACHE_VERSION = '239'", 'the cache version includes this sheet');
+has(sw, "const CACHE_VERSION = '240'", 'the cache version includes this sheet');
 has(sw, 'patient-education.js', 'the service worker caches the education script');
 
 if (failed) {
