@@ -405,14 +405,22 @@ function procedureDetailForLesion(lesion) {
     const formal = typeof isFormalExcisionCandidate === 'function' && isFormalExcisionCandidate(lesion);
     if (saved.procedure || fromEx?.procedure) {
         procedure = saved.procedure || fromEx?.procedure;
-    } else if ((typeof lesionType === 'function' && lesionType(lesion) === 'shave') || String(lesion?.biopsyType || '').includes('Shave')) {
+    } else if ((typeof lesionType === 'function' && lesionType(lesion) === 'curette') || /curette/i.test(String(lesion?.biopsyType || lesion?.plan || ''))) {
+        procedure = 'Curette / diathermy';
+    } else if (/saucer/i.test(String(lesion?.biopsyType || '')) || String(lesion?.plan || '') === 'Deep Saucerisation') {
+        procedure = 'Deep saucerisation';
+    } else if ((typeof lesionType === 'function' && lesionType(lesion) === 'shave') || /shave/i.test(String(lesion?.biopsyType || ''))) {
         procedure = 'Shave';
     } else if ((typeof lesionType === 'function' && lesionType(lesion) === 'punch') || String(lesion?.biopsyType || '').includes('Punch')) {
         procedure = 'Punch';
     } else if ((typeof lesionType === 'function' && lesionType(lesion) === 'excision') || /ellipse|flap|graft|secondary/i.test(closureHint) || formal || hasExcisionMeasures || String(lesion?.plan || '').includes('Excision') || lesion?.excisionFinalisedAt) {
         procedure = 'Excision';
+    } else if (String(lesion?.plan || '') === 'Deep Saucerisation') {
+        procedure = 'Deep saucerisation';
+    } else if (/curette/i.test(String(lesion?.plan || ''))) {
+        procedure = 'Curette / diathermy';
     } else if (String(lesion?.plan || '').includes('Biopsy')) {
-        procedure = 'Punch';
+        procedure = String(lesion.plan) === 'Shave Biopsy' ? 'Shave' : 'Punch';
     }
     const rawPathology = saved.pathology || fromEx?.pathology || lesion?.impression || '';
     const pathology = typeof normalizePathologyString === 'function' ? normalizePathologyString(rawPathology) : rawPathology;
@@ -457,7 +465,7 @@ function procedureDetailForLesion(lesion) {
 
 function procedureDetailNeedsRos(detail) {
     if (!detail) return false;
-    if (detail.procedure === 'Shave' || detail.excisionClosureType === 'Secondary Intention') return false;
+    if (detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy' || detail.excisionClosureType === 'Secondary Intention') return false;
     if (detail.procedure !== 'Punch' && detail.procedure !== 'Excision') return false;
     if (detail.skinSutureType === 'Dissolvable') return false;
     return true;
@@ -486,6 +494,8 @@ function isProcedureDetailComplete(detail) {
             break;
         }
         case 'Shave':
+        case 'Deep saucerisation':
+        case 'Curette / diathermy':
             if (!filledValue(detail.billingRegion)) return false;
             break;
         default:
@@ -823,9 +833,13 @@ function loadProcedureLesionIntoForm(lesion) {
             ? 'Re-excision: '
             : (headingDetail.procedure === 'Excision' || t === 'excision' || isFormalExcisionCandidate(lesion)
                 ? 'Excision: '
-                : (headingDetail.procedure === 'Shave' || t === 'shave'
-                    ? 'Shave: '
-                    : (t === 'punch' || isSameDayBiopsy(lesion) ? 'Punch: ' : 'Procedure data: ')));
+                : (headingDetail.procedure === 'Curette / diathermy' || t === 'curette'
+                    ? 'Curette / diathermy: '
+                    : (headingDetail.procedure === 'Deep saucerisation'
+                        ? 'Deep saucerisation: '
+                        : (headingDetail.procedure === 'Shave' || t === 'shave'
+                            ? 'Shave: '
+                            : (t === 'punch' || isSameDayBiopsy(lesion) ? 'Punch: ' : 'Procedure data: ')))));
         title.textContent = tag + (lesion.location || '');
     }
     const saveBtn = document.getElementById('ex-add-lesion-btn');
@@ -895,12 +909,19 @@ function syncProcedureFormToChart(id) {
     lesion.billingGraftType = graft;
     if (detail.pathology) lesion.impression = detail.pathology;
     if (detail.location) lesion.location = detail.location;
-    if (detail.procedure === 'Punch' || detail.procedure === 'Shave') {
-        lesion.biopsyType = detail.procedure === 'Punch' ? (detail.punchType || 'Punch Biopsy') : 'Shave / Deep Saucerisation';
-        if (!(lesion.plan || '').includes('Biopsy')) lesion.plan = typeof PUNCH_SHAVE_BIOPSY_PLAN === 'string' ? PUNCH_SHAVE_BIOPSY_PLAN : 'Punch / Shave Biopsy';
+    if (detail.procedure === 'Punch' || detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy') {
+        lesion.biopsyType = detail.procedure === 'Punch'
+            ? (detail.punchType || 'Punch Biopsy')
+            : (detail.procedure === 'Deep saucerisation'
+                ? 'Deep Saucerisation'
+                : (detail.procedure === 'Curette / diathermy' ? 'Curette / Diathermy' : 'Shave Biopsy'));
+        if (detail.procedure === 'Punch') lesion.plan = typeof PUNCH_BIOPSY_PLAN === 'string' ? PUNCH_BIOPSY_PLAN : 'Punch Biopsy';
+        else if (detail.procedure === 'Deep saucerisation') lesion.plan = typeof DEEP_SAUCERISATION_PLAN === 'string' ? DEEP_SAUCERISATION_PLAN : 'Deep Saucerisation';
+        else if (detail.procedure === 'Curette / diathermy') lesion.plan = typeof CURETTE_DIATHERMY_PLAN === 'string' ? CURETTE_DIATHERMY_PLAN : 'Curette / Diathermy';
+        else lesion.plan = typeof SHAVE_BIOPSY_PLAN === 'string' ? SHAVE_BIOPSY_PLAN : 'Shave Biopsy';
         lesion.type = detail.procedure === 'Punch' && /excision/i.test(detail.punchType || '') && !/biopsy/i.test(detail.punchType || '')
             ? 'excision'
-            : (detail.procedure === 'Shave' ? 'shave' : 'punch');
+            : (detail.procedure === 'Curette / diathermy' ? 'curette' : (detail.procedure === 'Punch' ? 'punch' : 'shave'));
     }
     if (detail.procedure === 'Excision' && !(lesion.plan || '').includes('Excision')) {
         lesion.plan = 'Formally Book Excision Procedure';
@@ -1117,7 +1138,7 @@ async function abortProcedureLesion(id) {
 
 function procedureSutureSummary(lesion) {
     const detail = typeof procedureDetailForLesion === 'function' ? procedureDetailForLesion(lesion) : {};
-    if (detail.procedure === 'Shave' || detail.excisionClosureType === 'Secondary Intention') {
+    if (detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy' || detail.excisionClosureType === 'Secondary Intention') {
         return 'Open wound · no ROS';
     }
     const bits = [];
@@ -1305,7 +1326,7 @@ function applyProcIntraOpAmend(id) {
             detail.skinSutureRemoval = '';
         }
     }
-    const secondary = detail.procedure === 'Shave' || detail.excisionClosureType === 'Secondary Intention';
+    const secondary = detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy' || detail.excisionClosureType === 'Secondary Intention';
     if (!secondary) {
         const useDeep = getChk('procAmendDeep');
         detail.useDeepSuture = useDeep;
@@ -1496,7 +1517,9 @@ function closeProcedureCompleteModal() {
 function procedureHistoTechnique(lesion) {
     const detail = procedureDetailForLesion(lesion);
     if (detail.procedure === 'Punch') return detail.punchType || 'Punch Biopsy';
-    if (detail.procedure === 'Shave') return 'Shave / Deep Saucerisation';
+    if (detail.procedure === 'Shave') return 'Shave Biopsy';
+    if (detail.procedure === 'Deep saucerisation') return 'Deep Saucerisation';
+    if (detail.procedure === 'Curette / diathermy') return 'Curette / Diathermy';
     if (detail.procedure === 'Excision') return 'Formal excision';
     return lesion.biopsyType || 'Biopsy';
 }
@@ -1575,7 +1598,7 @@ function refreshProcedureCompleteOutputs(options) {
 function procedureRosLine(lesion) {
     const detail = procedureDetailForLesion(lesion);
     const site = detail.location || lesion.location || 'site';
-    if (detail.procedure === 'Shave' || detail.excisionClosureType === 'Secondary Intention') {
+    if (detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy' || detail.excisionClosureType === 'Secondary Intention') {
         return site + ': no ROS (open wound)';
     }
     if (detail.skinSutureType === 'Dissolvable') {
@@ -1593,7 +1616,7 @@ function procedureRosLine(lesion) {
 function procedureRosReceptionLine(lesion) {
     const detail = typeof procedureDetailForLesion === 'function' ? procedureDetailForLesion(lesion) : {};
     const site = detail.location || lesion.location || 'site';
-    if (detail.procedure === 'Shave' || detail.excisionClosureType === 'Secondary Intention') {
+    if (detail.procedure === 'Shave' || detail.procedure === 'Deep saucerisation' || detail.procedure === 'Curette / diathermy' || detail.excisionClosureType === 'Secondary Intention') {
         return site + ' - no ROS';
     }
     if (detail.skinSutureType === 'Dissolvable') {
@@ -1814,14 +1837,16 @@ async function endProcedureSession() {
             lesion.procedureEpisodeComplications = episodeNote;
             lesion.procedureSiteComplications = formatSiteComplications(id);
             lesion.procedureComplications = formatLesionComplicationStamp(id);
-            lesion.managementStatus = 'awaiting_histology';
+            const curetteDone = (typeof lesionType === 'function' && lesionType(lesion) === 'curette')
+                || /curette/i.test(String(lesion.biopsyType || lesion.plan || ''));
+            lesion.managementStatus = curetteDone ? 'no_followup' : 'awaiting_histology';
             lesion.schemaVersion = typeof LESION_SCHEMA_VERSION !== 'undefined' ? LESION_SCHEMA_VERSION : 2;
-            lesion.currentPlan = 'Awaiting histology';
+            lesion.currentPlan = curetteDone ? 'Curette / diathermy completed' : 'Awaiting histology';
             if (typeof appendLesionTimeline === 'function') {
                 appendLesionTimeline(lesion, {
                     type: 'procedure',
                     note: lesion.procedureComplications || 'Procedure completed',
-                    planAfter: 'Awaiting histology'
+                    planAfter: lesion.currentPlan
                 });
             }
             const sessionIdx = lesions.findIndex((item) => String(item.id) === String(id));
@@ -1829,7 +1854,7 @@ async function endProcedureSession() {
             lesionSaves.push((async () => {
                 try {
                     if (typeof appendLesionHistory === 'function') {
-                        appendLesionHistory(lesion, 'status:awaiting_histology', lesion.procedureComplications || 'Procedure completed');
+                        appendLesionHistory(lesion, 'status:' + lesion.managementStatus, lesion.procedureComplications || 'Procedure completed');
                     }
                     const billWrite = typeof createOrUpdateBillingFromLesion === 'function'
                         ? createOrUpdateBillingFromLesion(lesion, { skipLesionWrite: true })
@@ -1839,7 +1864,7 @@ async function endProcedureSession() {
                         : Promise.resolve();
                     await Promise.all([billWrite, lesionWrite]);
                 } catch (err) {
-                    lesion.managementStatus = 'awaiting_histology';
+                    lesion.managementStatus = curetteDone ? 'no_followup' : 'awaiting_histology';
                     if (typeof warnVaultWriteFailure === 'function') {
                         warnVaultWriteFailure(err, 'Procedure lesion could not be saved to the clinic folder. Check folder access.');
                     } else {

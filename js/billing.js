@@ -700,7 +700,10 @@ function billingProcedureKind(lesion) {
     }
     if (type === 'excision' || /^excision$/i.test(procedure) || punchExcision) return 'excision';
 
-    if (type === 'shave' || /^shave$/i.test(procedure) || /shave/i.test(biopsyType) || /shave/i.test(punchType)) {
+    if (type === 'curette' || /curette/i.test(procedure) || /curette/i.test(biopsyType)) {
+        return 'curette';
+    }
+    if (type === 'shave' || /^shave$/i.test(procedure) || /shave/i.test(biopsyType) || /saucer/i.test(biopsyType) || /shave/i.test(punchType) || /saucer/i.test(procedure)) {
         return 'biopsy';
     }
     if (type === 'punch') return punchExcision ? 'excision' : 'biopsy';
@@ -885,6 +888,20 @@ function suggestMbsItems(lesion) {
     const notes = [];
     const items = [];
     const kind = billingProcedureKind(lesion);
+
+    if (kind === 'curette') {
+        return {
+            region,
+            type,
+            recon,
+            nedMm,
+            items: [],
+            notes: ['Curette / diathermy is recorded on this lesion. Choose the billing item for this treatment.'],
+            summary: '',
+            ready: false,
+            kind
+        };
+    }
 
     if (kind === 'biopsy') {
         items.push({ code: '30071', label: itemLabel('30071') });

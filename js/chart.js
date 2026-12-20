@@ -1216,7 +1216,10 @@ function inspectorChecked(current, value) {
 function inspectorDocPlanValue(lesion) {
     const planElValue = String(lesion?.plan || '');
     if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(planElValue)) {
-        return typeof PUNCH_SHAVE_BIOPSY_PLAN === 'string' ? PUNCH_SHAVE_BIOPSY_PLAN : 'Punch / Shave Biopsy';
+        return typeof examPlanSelectValue === 'function' ? examPlanSelectValue(lesion) : planElValue;
+    }
+    if (typeof isCuretteDiathermyPlan === 'function' && isCuretteDiathermyPlan(planElValue)) {
+        return typeof CURETTE_DIATHERMY_PLAN === 'string' ? CURETTE_DIATHERMY_PLAN : 'Curette / Diathermy';
     }
     if (typeof isTopicalPlan === 'function' && isTopicalPlan(planElValue)) return 'Topical / Field Treatment';
     if (!planElValue && String(lesion?.proposedPlan || '') === 'topical') return 'Topical / Field Treatment';
@@ -1224,7 +1227,7 @@ function inspectorDocPlanValue(lesion) {
         return 'Formally Book Excision Procedure';
     }
     if (!planElValue && String(lesion?.proposedPlan || '') === 'biopsy') {
-        return typeof PUNCH_SHAVE_BIOPSY_PLAN === 'string' ? PUNCH_SHAVE_BIOPSY_PLAN : 'Punch / Shave Biopsy';
+        return '';
     }
     if (!planElValue && String(lesion?.proposedPlan || '') === 'refer') return 'Refer / Specialist';
     if (!planElValue && String(lesion?.proposedPlan || '') === 'monitor') return 'Monitor / Reassure (Benign)';
@@ -1247,8 +1250,8 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
     const priorOn = typeof lesionUsesCopiedPriorHistology === 'function'
         ? lesionUsesCopiedPriorHistology(lesion)
         : !!(!lesion?.priorLesionId && (lesion?.priorHistologyDiagnosis || lesion?.priorHistologyResult || lesion?.priorHistologyCaseNumber));
-    const biopsyType = lesion.biopsyType || 'Shave / Deep Saucerisation Biopsy';
-    const punch = /punch/i.test(biopsyType);
+    const biopsyKind = typeof biopsyKindFromLesion === 'function' ? biopsyKindFromLesion(lesion) : '';
+    const punch = biopsyKind === 'punch' || /punch/i.test(lesion.biopsyType || '');
     const closure = (typeof normalizeExcisionClosure === 'function' ? normalizeExcisionClosure(lesion) : '') || lesion.excisionClosureType || 'Ellipse';
     const discussed = Array.isArray(lesion.topicalDiscussed) ? lesion.topicalDiscussed : [];
     const disabled = unlocked ? '' : ' disabled';
@@ -1295,9 +1298,13 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
             <div>
                 <label class="insp-label" for="inspLesionPlan">Management plan</label>
                 <select id="inspLesionPlan" class="insp-select" onchange="handleInspectorPlanChange()"${disabled}>
+                    <option value="">Choose a plan</option>
                     <option value="Awaiting Assessment"${inspectorOpt(plan, 'Awaiting Assessment')}>Awaiting Assessment</option>
                     <option value="Monitor / Reassure (Benign)"${inspectorOpt(plan, 'Monitor / Reassure (Benign)')}>Monitor / Reassure (Benign)</option>
-                    <option value="Punch / Shave Biopsy"${inspectorOpt(plan, 'Punch / Shave Biopsy')}>Punch / Shave Biopsy</option>
+                    <option value="Punch Biopsy"${inspectorOpt(plan, 'Punch Biopsy')}>Punch Biopsy</option>
+                    <option value="Shave Biopsy"${inspectorOpt(plan, 'Shave Biopsy')}>Shave Biopsy</option>
+                    <option value="Deep Saucerisation"${inspectorOpt(plan, 'Deep Saucerisation')}>Deep Saucerisation</option>
+                    <option value="Curette / Diathermy"${inspectorOpt(plan, 'Curette / Diathermy')}>Curette / Diathermy</option>
                     <option value="Formally Book Excision Procedure"${inspectorOpt(plan, 'Formally Book Excision Procedure')}>Formally Book Excision Procedure</option>
                     <option value="Topical / Field Treatment"${inspectorOpt(plan, 'Topical / Field Treatment')}>Topical / Field Treatment</option>
                     <option value="Refer / Specialist"${inspectorOpt(plan, 'Refer / Specialist')}>Refer / Specialist</option>
@@ -1323,11 +1330,7 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
                 <p class="insp-hint">A scheduled review keeps this lesion on Open until you clear it or open further management.</p>
             </div>
             <div id="inspPlanBiopsyFields" class="insp-sub hidden">
-                <p class="insp-label" style="margin:0">Biopsy technique</p>
-                <div class="insp-choice-row">
-                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Shave / Deep Saucerisation Biopsy"${punch ? '' : ' checked'} onchange="handleInspectorBiopsyTypeChange()"${disabled}> Shave / deep saucerisation</label>
-                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Punch Biopsy"${punch ? ' checked' : ''} onchange="handleInspectorBiopsyTypeChange()"${disabled}> Punch biopsy</label>
-                </div>
+                <p class="insp-hint">Punch, shave, deep saucerisation, and curette / diathermy are separate plans.</p>
                 <div id="inspExamShaveMeasureFields" class="${punch ? 'hidden' : ''}">
                     <p class="insp-hint">Lesion size / margin (optional)</p>
                     <div class="insp-grid" style="grid-template-columns:1fr 1fr 1fr">
@@ -1511,7 +1514,9 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
                         <select id="inspPriorProcedureKind" class="insp-select"${disabled}>
                             <option value="">Unknown</option>
                             <option value="punch"${inspectorOpt(lesion.priorProcedureKind, 'punch')}>Punch biopsy</option>
-                            <option value="shave"${inspectorOpt(lesion.priorProcedureKind, 'shave')}>Shave / saucerisation</option>
+                            <option value="shave"${inspectorOpt(lesion.priorProcedureKind, 'shave')}>Shave biopsy</option>
+                            <option value="saucerisation"${inspectorOpt(lesion.priorProcedureKind, 'saucerisation')}>Deep saucerisation</option>
+                            <option value="curette"${inspectorOpt(lesion.priorProcedureKind, 'curette')}>Curette / diathermy</option>
                             <option value="excision"${inspectorOpt(lesion.priorProcedureKind, 'excision')}>Excision</option>
                             <option value="incisional"${inspectorOpt(lesion.priorProcedureKind, 'incisional')}>Incisional biopsy</option>
                         </select>
@@ -1690,7 +1695,7 @@ function inspectorNotePlaceholder(lesion) {
 
 function renderInspectorAwaitingPlanFields(lesion) {
     const discussed = Array.isArray(lesion?.topicalDiscussed) ? lesion.topicalDiscussed : [];
-    const punch = /punch/i.test(lesion?.biopsyType || '');
+    const punch = (typeof biopsyKindFromLesion === 'function' ? biopsyKindFromLesion(lesion) === 'punch' : /punch/i.test(lesion?.biopsyType || ''));
     const closure = (typeof normalizeExcisionClosure === 'function' ? normalizeExcisionClosure(lesion) : '') || lesion?.excisionClosureType || 'Ellipse';
     const mm = (id, value, placeholder) => `<div class="mm-field">
         <input type="number" id="${id}" value="${escapeHtml(value || '')}" placeholder="${placeholder}" min="0" step="0.1" inputmode="decimal" class="insp-input">
@@ -1701,7 +1706,10 @@ function renderInspectorAwaitingPlanFields(lesion) {
                 <select id="inspLesionPlan" class="insp-select" onchange="handleInspectorPlanChange()">
                     <option value="">Choose a plan</option>
                     <option value="Monitor / Reassure (Benign)">Monitor / Reassure (Benign)</option>
-                    <option value="Punch / Shave Biopsy">Punch / Shave Biopsy</option>
+                    <option value="Punch Biopsy">Punch Biopsy</option>
+                    <option value="Shave Biopsy">Shave Biopsy</option>
+                    <option value="Deep Saucerisation">Deep Saucerisation</option>
+                    <option value="Curette / Diathermy">Curette / Diathermy</option>
                     <option value="Formally Book Excision Procedure">Formally Book Excision Procedure</option>
                     <option value="Topical / Field Treatment">Topical / Field Treatment</option>
                     <option value="Refer / Specialist">Refer / Specialist</option>
@@ -1721,11 +1729,7 @@ function renderInspectorAwaitingPlanFields(lesion) {
                 </select>
             </div>
             <div id="inspPlanBiopsyFields" class="insp-sub hidden">
-                <p class="insp-label" style="margin:0">Biopsy technique</p>
-                <div class="insp-choice-row">
-                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Shave / Deep Saucerisation Biopsy"${punch ? '' : ' checked'} onchange="handleInspectorBiopsyTypeChange()"> Shave / deep saucerisation</label>
-                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Punch Biopsy"${punch ? ' checked' : ''} onchange="handleInspectorBiopsyTypeChange()"> Punch biopsy</label>
-                </div>
+                <p class="insp-hint">Punch, shave, deep saucerisation, and curette / diathermy are separate plans.</p>
                 <div id="inspExamShaveMeasureFields" class="${punch ? 'hidden' : ''}">
                     <div class="insp-grid" style="grid-template-columns:1fr 1fr 1fr">
                         ${mm('inspExamLesionLength', lesion?.length, 'Length')}
@@ -1953,7 +1957,8 @@ function handleInspectorPlanChange() {
     if (mFields) mFields.classList.add('hidden');
     if (typeof isMonitorLesionPlan === 'function' ? isMonitorLesionPlan(plan) : /Monitor/i.test(plan)) {
         if (mFields) mFields.classList.remove('hidden');
-    } else if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan)) {
+    } else if ((typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan))
+        || (typeof isCuretteDiathermyPlan === 'function' && isCuretteDiathermyPlan(plan))) {
         if (bFields) bFields.classList.remove('hidden');
         handleInspectorBiopsyTypeChange();
     } else if (typeof isExcisionBookingPlan === 'function' && isExcisionBookingPlan(plan)) {
@@ -1984,9 +1989,8 @@ function handleInspectorPlanChange() {
 }
 
 function handleInspectorBiopsyTypeChange() {
-    let biopsyType = '';
-    document.getElementsByName('inspBiopsyType').forEach((r) => { if (r.checked) biopsyType = r.value; });
-    const isPunch = /punch/i.test(biopsyType);
+    const plan = document.getElementById('inspLesionPlan')?.value || '';
+    const isPunch = typeof isPunchBiopsyPlan === 'function' ? isPunchBiopsyPlan(plan) : /punch/i.test(plan);
     document.getElementById('inspExamShaveMeasureFields')?.classList.toggle('hidden', isPunch);
     document.getElementById('inspExamPunchMeasureFields')?.classList.toggle('hidden', !isPunch);
 }
@@ -2170,9 +2174,10 @@ function saveInspectorLesionDocumentation() {
     let width = '';
     let margin = '';
     let punchSize = '';
-    if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan)) {
-        document.getElementsByName('inspBiopsyType').forEach((r) => { if (r.checked) biopsyType = r.value; });
-        if (biopsyType.includes('Punch')) {
+    if ((typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan))
+        || (typeof isCuretteDiathermyPlan === 'function' && isCuretteDiathermyPlan(plan))) {
+        biopsyType = typeof biopsyTypeForPlan === 'function' ? biopsyTypeForPlan(plan, existingLesion) : '';
+        if ((typeof isPunchBiopsyPlan === 'function' && isPunchBiopsyPlan(plan)) || /punch/i.test(biopsyType)) {
             punchSize = document.getElementById('inspExamPunchSize')?.value.trim() || '';
         } else {
             length = typeof parseMarginMm === 'function'
@@ -2185,14 +2190,14 @@ function saveInspectorLesionDocumentation() {
                 ? readMmInputValue('inspExamLesionMargin')
                 : (document.getElementById('inspExamLesionMargin')?.value.trim() || '');
         }
-        if (typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : biopsyType.includes('Shave')) {
-            const existingConsent = typeof lesionConsentStatus === 'function' ? lesionConsentStatus(existingLesion) : '';
-            const alreadyConsented = existingConsent === 'verbal' || existingConsent === 'written';
-            if (!alreadyConsented && pendingShaveConsentAction !== 'verbal' && pendingShaveConsentAction !== 'skip') {
-                pendingLesionSaveSource = 'inspector';
-                if (typeof openShaveConsentModal === 'function') openShaveConsentModal(biopsyType);
-                return;
-            }
+        const promptConsent = typeof shouldPromptVerbalConsent === 'function'
+            ? shouldPromptVerbalConsent(existingLesion, biopsyType)
+            : ((typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : biopsyType.includes('Shave'))
+                && pendingShaveConsentAction !== 'verbal' && pendingShaveConsentAction !== 'skip');
+        if (promptConsent) {
+            pendingLesionSaveSource = 'inspector';
+            if (typeof openShaveConsentModal === 'function') openShaveConsentModal(biopsyType);
+            return;
         }
     } else if (typeof isExcisionBookingPlan === 'function' && isExcisionBookingPlan(plan)) {
         const excisionMarginNum = typeof readMmInputValue === 'function'
@@ -2277,7 +2282,7 @@ function saveInspectorLesionDocumentation() {
         lesionRecord.suggestedMarginMm = suggestMeta.suggestedMm || suggestMeta.mm || '';
         lesionRecord.marginSuggestionReason = suggestMeta.reason || '';
     }
-    if ((typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : biopsyType.includes('Shave'))
+    if ((typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : /shave|punch|saucer|curette/i.test(biopsyType))
         && pendingShaveConsentAction === 'verbal') {
         const existingConsent = editId && typeof lesionConsentStatus === 'function'
             ? lesionConsentStatus((typeof lesions !== 'undefined' ? lesions : []).find((item) => String(item.id) === String(editId))
@@ -2290,8 +2295,12 @@ function saveInspectorLesionDocumentation() {
         if (typeof shaveConsentVerified !== 'undefined') shaveConsentVerified = true;
     }
     pendingShaveConsentAction = '';
-    if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan)) {
-        lesionRecord.type = biopsyType.includes('Punch') ? 'punch' : 'shave';
+    if ((typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan))
+        || (typeof isCuretteDiathermyPlan === 'function' && isCuretteDiathermyPlan(plan))) {
+        lesionRecord.type = typeof lesionTypeForPlan === 'function'
+            ? (lesionTypeForPlan(plan, lesionRecord) || (biopsyType.includes('Punch') ? 'punch' : 'shave'))
+            : (biopsyType.includes('Punch') ? 'punch' : 'shave');
+        lesionRecord.managementStatus = 'planned_procedure';
     } else if (typeof isExcisionBookingPlan === 'function' && isExcisionBookingPlan(plan)) {
         lesionRecord.type = 'excision';
         lesionRecord.managementStatus = 'planned_procedure';
@@ -2424,11 +2433,13 @@ function readInspectorAssignedPlanFields(lesion) {
         return null;
     }
     const fields = { plan };
-    if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan)) {
-        let biopsyType = '';
-        document.getElementsByName('inspBiopsyType').forEach((radio) => { if (radio.checked) biopsyType = radio.value; });
+    if ((typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan))
+        || (typeof isCuretteDiathermyPlan === 'function' && isCuretteDiathermyPlan(plan))) {
+        const biopsyType = typeof biopsyTypeForPlan === 'function' ? biopsyTypeForPlan(plan, lesion) : '';
         fields.biopsyType = biopsyType;
-        fields.type = /punch/i.test(biopsyType) ? 'punch' : 'shave';
+        fields.type = typeof lesionTypeForPlan === 'function'
+            ? (lesionTypeForPlan(plan, { plan, biopsyType }) || (/punch/i.test(biopsyType) ? 'punch' : 'shave'))
+            : (/punch/i.test(biopsyType) ? 'punch' : 'shave');
         if (/punch/i.test(biopsyType)) fields.punchSize = document.getElementById('inspExamPunchSize')?.value.trim() || '';
         else {
             fields.length = document.getElementById('inspExamLesionLength')?.value.trim() || '';

@@ -326,6 +326,8 @@ function updateExFormUI() {
             }
             break;
         case 'Shave':
+        case 'Deep saucerisation':
+        case 'Curette / diathermy':
             if (sizeOpt) sizeOpt.style.display = 'block';
             if (marginOpt) marginOpt.style.display = 'block';
             if (billingOpt) billingOpt.style.display = 'block';
@@ -334,7 +336,7 @@ function updateExFormUI() {
 
     const sizeLabel = document.getElementById('exLesionSizeLabel');
     const marginLabel = document.getElementById('exMarginLabel');
-    if (proc === 'Shave') {
+    if (proc === 'Shave' || proc === 'Deep saucerisation' || proc === 'Curette / diathermy') {
         if (sizeLabel) sizeLabel.textContent = 'Lesion Dimensions (mm) — optional';
         if (marginLabel) marginLabel.textContent = 'Clinical Margin (mm) — optional';
     } else {

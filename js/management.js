@@ -659,6 +659,8 @@ function lesionExamMargin(lesion) {
 function lesionProcedureTypeLabel(lesion) {
     const detail = typeof procedureDetailForLesion === 'function' ? procedureDetailForLesion(lesion) : {};
     const type = typeof lesionType === 'function' ? lesionType(lesion) : (lesion?.type || '');
+    if (type === 'curette' || detail.procedure === 'Curette / diathermy') return 'Curette / diathermy';
+    if (detail.procedure === 'Deep saucerisation' || /saucer/i.test(String(lesion?.biopsyType || lesion?.plan || ''))) return 'Deep saucerisation';
     if (type === 'shave' || detail.procedure === 'Shave') return 'Shave biopsy';
     if (type === 'punch' || detail.procedure === 'Punch') {
         return detail.punchType || lesion?.biopsyType || 'Punch biopsy';
@@ -869,7 +871,7 @@ function lesionConsentCardValue(lesion) {
     const fromTimeline = latestLesionTimelineNote(lesion, 'consent');
     if (fromTimeline) return fromTimeline;
     const status = typeof lesionConsentStatus === 'function' ? lesionConsentStatus(lesion) : String(lesion?.consentStatus || '').toLowerCase();
-    if (status === 'verbal') return 'Verbal consent (shave / saucerisation)';
+    if (status === 'verbal') return 'Verbal consent';
     if (status === 'written') return 'Written surgical consent';
     return typeof lesionConsentLabel === 'function' ? lesionConsentLabel(lesion) : '';
 }
@@ -1339,7 +1341,7 @@ function lesionShowsPlanCard(lesion) {
         ? lesionLifecycleStatus(lesion)
         : lesion.managementStatus;
     if (status === 'planned_procedure' || status === 'current_case' || status === 'topical_followup') return true;
-    if (type === 'punch' || type === 'shave' || type === 'excision') return true;
+    if (type === 'punch' || type === 'shave' || type === 'excision' || type === 'curette') return true;
     if (lesionProposedPlanKey(lesion)) return true;
     return typeof isOpenManagementChild === 'function' && isOpenManagementChild(lesion);
 }

@@ -92,7 +92,7 @@ eq(
 );
 eq(
     formatExamPlanBadge({ plan: 'Punch / Shave Biopsy', biopsyType: 'Punch Biopsy', priorHistologyDiagnosis: 'BCC' }),
-    'Punch / Shave Biopsy (Punch Biopsy) · prior histology',
+    'Punch Biopsy · prior histology',
     'badge keeps biopsy plan'
 );
 eq(

@@ -165,7 +165,7 @@ function getBiopsyLesions() {
         : (typeof lesions !== 'undefined' ? lesions : []);
     return rows.filter((l) => {
         const t = typeof lesionType === 'function' ? lesionType(l) : '';
-        const isBx = t === 'punch' || t === 'shave' || String(l.plan || '').includes('Biopsy');
+        const isBx = t === 'punch' || t === 'shave' || String(l.plan || '').includes('Biopsy') || /saucer/i.test(String(l.plan || ''));
         if (!isBx) return false;
         if (typeof isVisitLesion === 'function' && isVisitLesion(l.id)) return true;
         return typeof isLesionCreatedToday === 'function' && isLesionCreatedToday(l);

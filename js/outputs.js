@@ -173,6 +173,9 @@ function formatLesionPlanIemr(lesion) {
     const biopsyPlan = typeof isPunchShaveBiopsyPlan === 'function'
         ? isPunchShaveBiopsyPlan(lesion.plan)
         : /Biopsy/i.test(String(lesion.plan || ''));
+    if (typeof isCuretteDiathermyPlan === 'function' ? isCuretteDiathermyPlan(lesion.plan) : /curette/i.test(String(lesion.plan || ''))) {
+        return 'Curette / Diathermy';
+    }
     const linkedReexcision = typeof linkedLesionPlansReexcision === 'function'
         ? linkedLesionPlansReexcision(lesion)
         : !!lesion.priorLesionId;
@@ -191,7 +194,8 @@ function formatLesionPlanIemr(lesion) {
         if (/punch/i.test(type)) {
             return /excision/i.test(type) && !/biopsy/i.test(type) ? type : 'Punch Biopsy';
         }
-        if (/shave|saucer/i.test(type)) return 'Shave Biopsy';
+        if (/saucer/i.test(type) && !/shave/i.test(type)) return 'Deep Saucerisation';
+        if (/shave/i.test(type)) return 'Shave Biopsy';
         if (type) return type;
         if (typeof lesionType === 'function') {
             if (lesionType(lesion) === 'punch') return 'Punch Biopsy';
@@ -370,7 +374,7 @@ function generateEMRNotePlainText(options) {
         const verbalShave = shaveConsentVerified
             || (typeof chartLesions === 'function' ? chartLesions() : (lesions || [])).some((item) => (typeof lesionConsentStatus === 'function' ? lesionConsentStatus(item) : '') === 'verbal');
         if (verbalShave) {
-            txt += `- Shave / Saucerisation Safety Checklist Verified: Reticular dermis depth confirmed, bleeding risk checked, Hyfrecator safety confirmed, skin prep completely dry.\n`;
+            txt += `- Procedure safety checklist verified for the consented biopsy or treatment.\n`;
         }
         txt += `\n`;
     }

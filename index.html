@@ -12,8 +12,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="css/tailwind.css?v=238">
-    <link rel="stylesheet" href="css/app.css?v=238">
+    <link rel="stylesheet" href="css/tailwind.css?v=239">
+    <link rel="stylesheet" href="css/app.css?v=239">
 </head>
 
 <body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col">
@@ -729,6 +729,8 @@
                         <option value="Excision">Excision</option>
                         <option value="Punch">Punch</option>
                         <option value="Shave">Shave</option>
+                        <option value="Deep saucerisation">Deep saucerisation</option>
+                        <option value="Curette / diathermy">Curette / diathermy</option>
                     </select>
                 </div>
 
@@ -979,7 +981,7 @@
         <div id="excisionConsentModal" class="consent-win">
             <div class="consent-win-caption">
                 <div>
-                    <h3>Surgical excision informed consent</h3>
+                    <h3>Procedure informed consent</h3>
                     <p>Informed patient consent and material risk disclosure</p>
                 </div>
                 <button type="button" onclick="onExcisionConsentHeaderClose()" class="insp-caption-close" aria-label="Close consent">&times;</button>
@@ -1065,8 +1067,9 @@
                     
                     <!-- General Minor Surgical & Local Anaesthetic Risks -->
                     <div class="consent-section">
-                        <span class="block font-bold text-slate-800 text-[11px] uppercase tracking-wider">A. General Minor Surgical & Local Anaesthetic Risks:</span>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <span class="block font-bold text-slate-800 text-[11px] uppercase tracking-wider">A. Risks of the procedure chosen:</span>
+                        <div id="consentProcedureRiskCheckboxes" class="space-y-1.5 text-xs mb-3"></div>
+                        <div id="consentExcisionRiskCheckboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <label class="flex items-start text-slate-800 font-medium cursor-pointer">
                                 <input type="checkbox" id="riskGenLocalAnaesthetic" checked class="rounded text-purple-600 mt-0.5 mr-2 shrink-0">
                                 Local anaesthetic injection risks: Stinging or discomfort, minor bruising, temporary numbness or muscle weakness, feeling faint (vasovagal reaction), or rare allergic reaction.
@@ -2079,7 +2082,10 @@
                     <select id="lesionPlan" onchange="handlePlanChange()" class="w-full text-sm p-2.5 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 font-semibold text-blue-900">
                         <option value="Awaiting Assessment" selected>Awaiting Assessment</option>
                         <option value="Monitor / Reassure (Benign)">Monitor / Reassure (Benign)</option>
-                        <option value="Punch / Shave Biopsy">Punch / Shave Biopsy</option>
+                        <option value="Punch Biopsy">Punch Biopsy</option>
+                        <option value="Shave Biopsy">Shave Biopsy</option>
+                        <option value="Deep Saucerisation">Deep Saucerisation</option>
+                        <option value="Curette / Diathermy">Curette / Diathermy</option>
                         <option value="Formally Book Excision Procedure">Formally Book Excision Procedure</option>
                         <option value="Topical / Field Treatment">Topical / Field Treatment (Cryotherapy / Efudix / PDT)</option>
                         <option value="Refer / Specialist">Refer / Specialist</option>
@@ -2109,18 +2115,8 @@
                 </div>
 
                 <div id="planBiopsyFields" class="hidden p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-blue-900">Biopsy Technique Selection</label>
-                    <p class="text-[11px] text-blue-900">Punch or shave can be done this visit or booked for another day — timing is up to you.</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <label class="flex items-center p-2.5 bg-white rounded-lg border border-blue-200 cursor-pointer">
-                            <input type="radio" name="biopsyType" value="Shave / Deep Saucerisation Biopsy" checked class="text-blue-600" onchange="handleBiopsyTypeChange()">
-                            <span class="ml-2 font-semibold text-slate-800">Shave / Deep Saucerisation</span>
-                        </label>
-                        <label class="flex items-center p-2.5 bg-white rounded-lg border border-blue-200 cursor-pointer">
-                            <input type="radio" name="biopsyType" value="Punch Biopsy" class="text-blue-600" onchange="handleBiopsyTypeChange()">
-                            <span class="ml-2 font-semibold text-slate-800">Punch Biopsy</span>
-                        </label>
-                    </div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-blue-900">Procedure details</label>
+                    <p class="text-[11px] text-blue-900">This procedure can be done this visit or booked for another day — timing is up to you.</p>
 
                     <div id="examShaveMeasureFields" class="p-2.5 bg-white rounded-lg border border-blue-200 space-y-2">
                         <p class="text-[11px] font-semibold text-blue-950">Lesion size / margin (optional — not required for a diagnostic shave)</p>
@@ -2149,9 +2145,17 @@
                     </div>
 
                     <div id="examShaveSafetyPrompt" class="p-3 bg-amber-50 border border-amber-300 rounded-lg space-y-1.5 text-xs text-amber-950">
-                        <span class="font-bold flex items-center gap-1 text-amber-900">Shave / Saucerisation Safety Prompt:</span>
+                        <span class="font-bold flex items-center gap-1 text-amber-900">Shave safety prompt:</span>
                         <ul class="list-disc ml-4 space-y-0.5 text-[11px] text-amber-900">
                             <li>Ensure depth includes reticular dermis to avoid clipping melanoma bases.</li>
+                            <li>Verify Hyfrecator monopolar diathermy safety (no cardiac pacemaker).</li>
+                            <li>Ensure alcoholic skin prep is completely dry before diathermy activation.</li>
+                        </ul>
+                    </div>
+                    <div id="examCuretteSafetyPrompt" class="hidden p-3 bg-amber-50 border border-amber-300 rounded-lg space-y-1.5 text-xs text-amber-950">
+                        <span class="font-bold flex items-center gap-1 text-amber-900">Curette / diathermy safety prompt:</span>
+                        <ul class="list-disc ml-4 space-y-0.5 text-[11px] text-amber-900">
+                            <li>Confirm the diagnosis is suitable for curette and diathermy, and that a specimen will be sent if histology is needed.</li>
                             <li>Verify Hyfrecator monopolar diathermy safety (no cardiac pacemaker).</li>
                             <li>Ensure alcoholic skin prep is completely dry before diathermy activation.</li>
                         </ul>
@@ -2464,7 +2468,9 @@
                             <select id="priorProcedureKind" class="w-full p-2 border border-amber-300 rounded bg-white">
                                 <option value="">Unknown</option>
                                 <option value="punch">Punch biopsy</option>
-                                <option value="shave">Shave / saucerisation</option>
+                                <option value="shave">Shave biopsy</option>
+                                <option value="saucerisation">Deep saucerisation</option>
+                                <option value="curette">Curette / diathermy</option>
                                 <option value="excision">Excision</option>
                                 <option value="incisional">Incisional biopsy</option>
                             </select>
@@ -2520,14 +2526,15 @@
         <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden">
             <div class="bg-amber-600 p-4 text-white">
                 <h3 class="font-bold text-base">Verbal Consent Checklist</h3>
-                <p class="text-xs text-amber-100 mt-0.5">Shave / Saucerisation Procedure Consent</p>
+                <p class="text-xs text-amber-100 mt-0.5">Procedure consent</p>
             </div>
             <div class="p-5 space-y-4 text-xs text-slate-700">
-                <p>Please confirm verbal consent has been obtained covering procedural risks and financial disclosure:</p>
+                <p>Please confirm verbal consent has been obtained covering the risks of this procedure and financial disclosure:</p>
                 <div class="space-y-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <ul id="shaveConsentRiskList" class="list-disc ml-4 space-y-1"></ul>
                     <label class="flex items-center font-medium cursor-pointer">
                         <input type="checkbox" id="chkConsentClinical" checked class="rounded text-amber-600 mr-2">
-                        Clinical Risks (Bleeding, Infection, Scarring, Dyspigmentation, Recurrence)
+                        These procedure risks were discussed
                     </label>
                     <label class="flex items-center font-medium cursor-pointer">
                         <input type="checkbox" id="chkConsentFinancial" checked class="rounded text-amber-600 mr-2">
@@ -2883,38 +2890,38 @@
         <span id="toastMessage" class="text-xs font-medium">Action completed successfully.</span>
     </div>
 
-    <script src="js/state.js?v=238"></script>
-    <script src="js/diagnosis-catalogue.js?v=238"></script>
-    <script src="js/crypto.js?v=238"></script>
-    <script src="js/vault.js?v=238"></script>
-    <script src="js/user-log.js?v=238"></script>
-    <script src="js/ui.js?v=238"></script>
-    <script src="js/topical.js?v=238"></script>
-    <script src="js/decline-plan.js?v=238"></script>
-    <script src="js/chads-vasc.js?v=238"></script>
-    <script src="js/billing.js?v=238"></script>
-    <script src="js/location-catalogue.js?v=238"></script>
-    <script src="js/margin-guide.js?v=238"></script>
-    <script src="js/skin-check.js?v=238"></script>
-    <script src="js/consent.js?v=238"></script>
-    <script src="js/clinic-profile.js?v=238"></script>
-    <script src="js/aftercare.js?v=238"></script>
-    <script src="js/patient-education.js?v=238"></script>
-    <script src="js/letters.js?v=238"></script>
-    <script src="js/outputs.js?v=238"></script>
-    <script src="js/excision.js?v=238"></script>
-    <script src="js/lesion-vault.js?v=238"></script>
-    <script src="js/billing-vault.js?v=238"></script>
-    <script src="js/chart-vault.js?v=238"></script>
-    <script src="js/case-log.js?v=238"></script>
-    <script src="js/note-vault.js?v=238"></script>
-    <script src="js/consent-vault.js?v=238"></script>
-    <script src="js/lesion-checker.js?v=238"></script>
-    <script src="js/auth.js?v=238"></script>
-    <script src="js/management.js?v=238"></script>
-    <script src="js/chart-layout.js?v=238"></script>
-    <script src="js/chart.js?v=238"></script>
-    <script src="js/procedure-session.js?v=238"></script>
-    <script src="js/app.js?v=238"></script>
+    <script src="js/state.js?v=239"></script>
+    <script src="js/diagnosis-catalogue.js?v=239"></script>
+    <script src="js/crypto.js?v=239"></script>
+    <script src="js/vault.js?v=239"></script>
+    <script src="js/user-log.js?v=239"></script>
+    <script src="js/ui.js?v=239"></script>
+    <script src="js/topical.js?v=239"></script>
+    <script src="js/decline-plan.js?v=239"></script>
+    <script src="js/chads-vasc.js?v=239"></script>
+    <script src="js/billing.js?v=239"></script>
+    <script src="js/location-catalogue.js?v=239"></script>
+    <script src="js/margin-guide.js?v=239"></script>
+    <script src="js/skin-check.js?v=239"></script>
+    <script src="js/consent.js?v=239"></script>
+    <script src="js/clinic-profile.js?v=239"></script>
+    <script src="js/aftercare.js?v=239"></script>
+    <script src="js/patient-education.js?v=239"></script>
+    <script src="js/letters.js?v=239"></script>
+    <script src="js/outputs.js?v=239"></script>
+    <script src="js/excision.js?v=239"></script>
+    <script src="js/lesion-vault.js?v=239"></script>
+    <script src="js/billing-vault.js?v=239"></script>
+    <script src="js/chart-vault.js?v=239"></script>
+    <script src="js/case-log.js?v=239"></script>
+    <script src="js/note-vault.js?v=239"></script>
+    <script src="js/consent-vault.js?v=239"></script>
+    <script src="js/lesion-checker.js?v=239"></script>
+    <script src="js/auth.js?v=239"></script>
+    <script src="js/management.js?v=239"></script>
+    <script src="js/chart-layout.js?v=239"></script>
+    <script src="js/chart.js?v=239"></script>
+    <script src="js/procedure-session.js?v=239"></script>
+    <script src="js/app.js?v=239"></script>
 </body>
 </html>

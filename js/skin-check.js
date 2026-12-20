@@ -1,13 +1,111 @@
 /* Skin check workflow: sanitation, concerns, risk screening, lesions */
 
 const PUNCH_SHAVE_BIOPSY_PLAN = 'Punch / Shave Biopsy';
+const PUNCH_BIOPSY_PLAN = 'Punch Biopsy';
+const SHAVE_BIOPSY_PLAN = 'Shave Biopsy';
+const DEEP_SAUCERISATION_PLAN = 'Deep Saucerisation';
+const CURETTE_DIATHERMY_PLAN = 'Curette / Diathermy';
 const FORMAL_EXCISION_PLAN = 'Formally Book Excision Procedure';
 const CONFIRMED_HISTOLOGY_EXCISION_PLAN = 'Histology already confirmed — book excision';
 const EXCISION_AFTER_PRIOR_HISTOLOGY_PLAN = 'Excision planned after prior histology';
 
-function isPunchShaveBiopsyPlan(plan) {
+function isLegacyCombinedBiopsyPlan(plan) {
     const p = String(plan || '');
     return p.includes('Punch / Shave Biopsy') || p.includes('Biopsy Today');
+}
+
+function isPunchBiopsyPlan(plan) {
+    return String(plan || '') === PUNCH_BIOPSY_PLAN;
+}
+
+function isShaveBiopsyPlan(plan) {
+    return String(plan || '') === SHAVE_BIOPSY_PLAN;
+}
+
+function isDeepSaucerisationPlan(plan) {
+    return String(plan || '') === DEEP_SAUCERISATION_PLAN;
+}
+
+function isCuretteDiathermyPlan(plan) {
+    const p = String(plan || '');
+    return p === CURETTE_DIATHERMY_PLAN || /curette/i.test(p);
+}
+
+function isPunchShaveBiopsyPlan(plan) {
+    return isLegacyCombinedBiopsyPlan(plan)
+        || isPunchBiopsyPlan(plan)
+        || isShaveBiopsyPlan(plan)
+        || isDeepSaucerisationPlan(plan);
+}
+
+function biopsyKindFromLesion(lesion) {
+    const plan = String(lesion?.plan || '');
+    const biopsyType = String(lesion?.biopsyType || '');
+    const type = String(lesion?.type || '');
+    if (isCuretteDiathermyPlan(plan) || /curette/i.test(biopsyType) || type === 'curette') return 'curette';
+    if (isPunchBiopsyPlan(plan) || type === 'punch' || (/punch/i.test(biopsyType) && !/shave|saucer/i.test(biopsyType))) return 'punch';
+    if (isDeepSaucerisationPlan(plan) || ((/saucer/i.test(biopsyType) || /saucer/i.test(plan)) && !/shave/i.test(biopsyType))) return 'saucerisation';
+    if (isShaveBiopsyPlan(plan) || type === 'shave' || /shave/i.test(biopsyType)) return 'shave';
+    if (isLegacyCombinedBiopsyPlan(plan)) return /punch/i.test(biopsyType) ? 'punch' : 'shave';
+    return '';
+}
+
+function biopsyTypeForPlan(plan, lesion) {
+    if (isPunchBiopsyPlan(plan)) return 'Punch Biopsy';
+    if (isShaveBiopsyPlan(plan)) return 'Shave Biopsy';
+    if (isDeepSaucerisationPlan(plan)) return 'Deep Saucerisation';
+    if (isCuretteDiathermyPlan(plan)) return 'Curette / Diathermy';
+    if (isLegacyCombinedBiopsyPlan(plan)) {
+        const kind = biopsyKindFromLesion({ ...(lesion || {}), plan });
+        if (kind === 'punch') return 'Punch Biopsy';
+        if (kind === 'saucerisation') return 'Deep Saucerisation';
+        return 'Shave Biopsy';
+    }
+    return '';
+}
+
+function lesionTypeForPlan(plan, lesion) {
+    const kind = isPunchShaveBiopsyPlan(plan) || isCuretteDiathermyPlan(plan)
+        ? (isLegacyCombinedBiopsyPlan(plan) ? biopsyKindFromLesion({ ...(lesion || {}), plan }) : biopsyKindFromLesion({ plan, biopsyType: biopsyTypeForPlan(plan, lesion) }))
+        : '';
+    if (kind === 'punch') return 'punch';
+    if (kind === 'curette') return 'curette';
+    if (kind === 'shave' || kind === 'saucerisation') return 'shave';
+    return '';
+}
+
+function examPlanSelectValue(lesion) {
+    const plan = String(lesion?.plan || '');
+    if (isLegacyCombinedBiopsyPlan(plan)) {
+        const kind = biopsyKindFromLesion(lesion);
+        if (kind === 'punch') return PUNCH_BIOPSY_PLAN;
+        if (kind === 'saucerisation') return DEEP_SAUCERISATION_PLAN;
+        return SHAVE_BIOPSY_PLAN;
+    }
+    if (isPunchBiopsyPlan(plan) || isShaveBiopsyPlan(plan) || isDeepSaucerisationPlan(plan) || isCuretteDiathermyPlan(plan)) {
+        return isCuretteDiathermyPlan(plan) ? CURETTE_DIATHERMY_PLAN : plan;
+    }
+    return formPlanValue(plan);
+}
+
+function lesionAlreadyHasProcedureConsent(lesion) {
+    const status = typeof lesionConsentStatus === 'function'
+        ? lesionConsentStatus(lesion)
+        : String(lesion?.consentStatus || '').toLowerCase();
+    return status === 'verbal' || status === 'written';
+}
+
+function shouldPromptVerbalConsent(lesion, biopsyType) {
+    const verbal = typeof isVerbalConsentBiopsyType === 'function'
+        ? isVerbalConsentBiopsyType(biopsyType)
+        : /shave|punch|saucer|curette/i.test(String(biopsyType || ''));
+    if (!verbal) return false;
+    if (lesionAlreadyHasProcedureConsent(lesion)) return false;
+    if (typeof pendingShaveConsentAction !== 'undefined'
+        && (pendingShaveConsentAction === 'verbal' || pendingShaveConsentAction === 'skip')) {
+        return false;
+    }
+    return true;
 }
 
 function isConfirmedHistologyExcisionPlan(plan) {
@@ -87,8 +185,11 @@ function formatExamPlanBadge(lesion) {
         ? linkedLesionPlansReexcision(lesion)
         : !!lesion.priorLesionId;
     if (linkedReexcision) return 'Re-excision';
-    const plan = formPlanValue(lesion.plan) || lesion.plan || '';
-    const extra = lesion.biopsyType ? ` (${lesion.biopsyType})` : '';
+    const plan = examPlanSelectValue(lesion) || formPlanValue(lesion.plan) || lesion.plan || '';
+    const biopsyType = String(lesion.biopsyType || '').trim();
+    const extra = biopsyType && biopsyType !== plan && !isPunchShaveBiopsyPlan(plan) && !isCuretteDiathermyPlan(plan)
+        ? ` (${biopsyType})`
+        : '';
     const prior = lesionUsesCopiedPriorHistology(lesion) ? ' · prior histology' : '';
     return `${plan}${extra}${prior}`.trim();
 }
@@ -736,9 +837,9 @@ function openLesionModal(lesionId = null) {
             document.getElementById('lesionMacroscopic').value = item.macroscopic;
             document.getElementById('lesionDermoscopy').value = item.dermoscopy;
             const planEl = document.getElementById('lesionPlan');
-            planEl.value = item.plan;
-            if (isPunchShaveBiopsyPlan(item.plan) && planEl.value !== item.plan) {
-                planEl.value = PUNCH_SHAVE_BIOPSY_PLAN;
+            planEl.value = examPlanSelectValue(item) || item.plan;
+            if ((isPunchShaveBiopsyPlan(item.plan) || isCuretteDiathermyPlan(item.plan)) && planEl.value !== examPlanSelectValue(item)) {
+                planEl.value = examPlanSelectValue(item);
             }
             if (isTopicalPlan(item.plan) && planEl.value !== item.plan) {
                 planEl.value = 'Topical / Field Treatment';
@@ -864,17 +965,23 @@ function readExamImpression() {
 }
 
 function selectedExamBiopsyType() {
+    const plan = document.getElementById('lesionPlan')?.value || '';
+    const fromPlan = biopsyTypeForPlan(plan);
+    if (fromPlan) return fromPlan;
     let biopsyType = '';
     document.getElementsByName('biopsyType').forEach((r) => { if (r.checked) biopsyType = r.value; });
     return biopsyType;
 }
 
 function handleBiopsyTypeChange() {
+    const plan = document.getElementById('lesionPlan')?.value || '';
     const biopsyType = selectedExamBiopsyType();
-    const isPunch = /punch/i.test(biopsyType);
+    const isPunch = isPunchBiopsyPlan(plan) || (/punch/i.test(biopsyType) && !isDeepSaucerisationPlan(plan) && !isShaveBiopsyPlan(plan));
+    const isCurette = isCuretteDiathermyPlan(plan);
     document.getElementById('examShaveMeasureFields')?.classList.toggle('hidden', isPunch);
     document.getElementById('examPunchMeasureFields')?.classList.toggle('hidden', !isPunch);
-    document.getElementById('examShaveSafetyPrompt')?.classList.toggle('hidden', isPunch);
+    document.getElementById('examShaveSafetyPrompt')?.classList.toggle('hidden', isPunch || isCurette);
+    document.getElementById('examCuretteSafetyPrompt')?.classList.toggle('hidden', !isCurette);
 }
 
 function handlePlanChange() {
@@ -895,7 +1002,7 @@ function handlePlanChange() {
 
     if (typeof isMonitorLesionPlan === 'function' ? isMonitorLesionPlan(plan) : /Monitor/i.test(plan)) {
         if (mFields) mFields.classList.remove('hidden');
-    } else if (isPunchShaveBiopsyPlan(plan)) {
+    } else if (isPunchShaveBiopsyPlan(plan) || isCuretteDiathermyPlan(plan)) {
         if (bFields) bFields.classList.remove('hidden');
         handleBiopsyTypeChange();
     } else if (isExcisionBookingPlan(plan)) {
@@ -935,7 +1042,8 @@ function saveLesion() {
     let impression = readExamImpression();
     const existingLesion = editId
         ? ((lesions || []).find((item) => String(item.id) === String(editId))
-            || (typeof chartLesions === 'function' ? chartLesions() : []).find((item) => String(item.id) === String(editId)))
+            || (typeof chartLesions === 'function' ? chartLesions() : []).find((item) => String(item.id) === String(editId))
+            || (typeof managedLesions !== 'undefined' ? managedLesions.find((item) => String(item.id) === String(editId)) : null))
         : null;
     const copiedPrior = copiedPriorHistologyForSave(
         priorHistologyFormEnabled(),
@@ -970,10 +1078,9 @@ function saveLesion() {
     let margin = '';
     let punchSize = '';
 
-    if (isPunchShaveBiopsyPlan(plan)) {
-        const bRadios = document.getElementsByName('biopsyType');
-        bRadios.forEach(r => { if (r.checked) biopsyType = r.value; });
-        if (biopsyType.includes('Punch')) {
+    if (isPunchShaveBiopsyPlan(plan) || isCuretteDiathermyPlan(plan)) {
+        biopsyType = biopsyTypeForPlan(plan, existingLesion) || selectedExamBiopsyType();
+        if (isPunchBiopsyPlan(plan) || (/punch/i.test(biopsyType) && !isShaveBiopsyPlan(plan) && !isDeepSaucerisationPlan(plan))) {
             punchSize = document.getElementById('examPunchSize')?.value.trim() || '';
         } else {
             length = typeof parseMarginMm === 'function'
@@ -987,13 +1094,13 @@ function saveLesion() {
                 : (document.getElementById('examLesionMargin')?.value.trim() || '');
         }
 
-        if (typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : biopsyType.includes('Shave')) {
-            const existingConsent = typeof lesionConsentStatus === 'function' ? lesionConsentStatus(existingLesion) : '';
-            const alreadyConsented = existingConsent === 'verbal' || existingConsent === 'written';
-            if (!alreadyConsented && pendingShaveConsentAction !== 'verbal' && pendingShaveConsentAction !== 'skip') {
-                openShaveConsentModal(biopsyType);
-                return;
-            }
+        const consentLesion = existingLesion
+            || (editId && typeof managedLesions !== 'undefined'
+                ? managedLesions.find((item) => String(item.id) === String(editId))
+                : null);
+        if (shouldPromptVerbalConsent(consentLesion, biopsyType)) {
+            openShaveConsentModal(biopsyType);
+            return;
         }
     } else if (isExcisionBookingPlan(plan)) {
         const excisionMarginNum = typeof readMmInputValue === 'function'
@@ -1087,7 +1194,7 @@ function saveLesion() {
         lesionRecord.marginSuggestionReason = suggestMeta.reason || '';
     }
 
-    if ((typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : biopsyType.includes('Shave'))
+    if ((typeof isVerbalConsentBiopsyType === 'function' ? isVerbalConsentBiopsyType(biopsyType) : /shave|punch|saucer|curette/i.test(biopsyType))
         && pendingShaveConsentAction === 'verbal') {
         const existingConsent = editId && typeof lesionConsentStatus === 'function'
             ? lesionConsentStatus((lesions || []).find((item) => String(item.id) === String(editId))
@@ -1101,8 +1208,9 @@ function saveLesion() {
     }
     pendingShaveConsentAction = '';
 
-    if (isPunchShaveBiopsyPlan(plan)) {
-        lesionRecord.type = biopsyType.includes('Punch') ? 'punch' : 'shave';
+    if (isPunchShaveBiopsyPlan(plan) || isCuretteDiathermyPlan(plan)) {
+        lesionRecord.type = lesionTypeForPlan(plan, lesionRecord) || (biopsyType.includes('Punch') ? 'punch' : 'shave');
+        lesionRecord.managementStatus = 'planned_procedure';
     } else if (isExcisionBookingPlan(plan)) {
         lesionRecord.type = 'excision';
         lesionRecord.managementStatus = 'planned_procedure';
@@ -1250,7 +1358,7 @@ function renderLesionsTable() {
             <td class="p-3 text-slate-700">${escapeHtml(typeof formatDiagnosisDisplay === 'function' ? formatDiagnosisDisplay(l.impression) : (l.impression || ''))}</td>
             <td class="p-3"><span class="text-[11px] font-semibold text-blue-800">${escapeHtml(status)}</span>${l.currentPlan ? `<div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(l.currentPlan)}</div>` : ''}${typeof lastUnsuccessfulCall === 'function' && lastUnsuccessfulCall(l) ? `<span class="lesion-call-badge">${escapeHtml(formatCallBadge(lastUnsuccessfulCall(l)))}</span>` : ''}</td>
             <td class="p-3">
-                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${(l.plan || '').includes('Biopsy') ? 'bg-blue-100 text-blue-800' : ((l.plan || '').includes('Excision') || isConfirmedHistologyExcisionPlan(l.plan)) ? 'bg-purple-100 text-purple-800' : (typeof isReferLesionPlan === 'function' && isReferLesionPlan(l.plan)) ? 'bg-indigo-100 text-indigo-800' : isTopicalPlan(l.plan) ? 'bg-teal-100 text-teal-800' : (typeof lesionOpensAsOtherPlan === 'function' && lesionOpensAsOtherPlan(l)) ? 'bg-slate-100 text-slate-800 border border-slate-300' : (typeof isDeclineTreatmentPlan === 'function' && isDeclineTreatmentPlan(l.plan)) ? 'bg-amber-100 text-amber-950 border border-amber-300' : (l.plan || '').includes('Awaiting') ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-slate-100 text-slate-700'}">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${((l.plan || '').includes('Biopsy') || /saucer|curette/i.test(l.plan || '')) ? 'bg-blue-100 text-blue-800' : ((l.plan || '').includes('Excision') || isConfirmedHistologyExcisionPlan(l.plan)) ? 'bg-purple-100 text-purple-800' : (typeof isReferLesionPlan === 'function' && isReferLesionPlan(l.plan)) ? 'bg-indigo-100 text-indigo-800' : isTopicalPlan(l.plan) ? 'bg-teal-100 text-teal-800' : (typeof lesionOpensAsOtherPlan === 'function' && lesionOpensAsOtherPlan(l)) ? 'bg-slate-100 text-slate-800 border border-slate-300' : (typeof isDeclineTreatmentPlan === 'function' && isDeclineTreatmentPlan(l.plan)) ? 'bg-amber-100 text-amber-950 border border-amber-300' : (l.plan || '').includes('Awaiting') ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-slate-100 text-slate-700'}">
                             ${escapeHtml(formatExamPlanBadge(l))}
                         </span>
             </td>
@@ -1265,19 +1373,28 @@ function renderLesionsTable() {
 function openShaveConsentModal(biopsyType) {
     const modal = document.getElementById('shaveConsentModal');
     if (!modal) return;
-    const punch = typeof isVerbalConsentBiopsyType === 'function'
-        ? (/punch/i.test(String(biopsyType || '')) && !/shave/i.test(String(biopsyType || '')))
-        : /punch/i.test(String(biopsyType || ''));
+    const kind = typeof consentKindFromBiopsyType === 'function'
+        ? consentKindFromBiopsyType(biopsyType)
+        : (/curette/i.test(String(biopsyType || '')) ? 'curette'
+            : (/saucer/i.test(String(biopsyType || '')) ? 'saucerisation'
+                : (/punch/i.test(String(biopsyType || '')) && !/shave/i.test(String(biopsyType || '')) ? 'punch' : 'shave')));
     const title = modal.querySelector('h3');
     const kicker = modal.querySelector('p.text-xs');
     const skip = document.getElementById('btnSkipShaveVerbalConsent');
+    const risks = document.getElementById('shaveConsentRiskList');
+    const label = typeof consentProcedureKindLabel === 'function'
+        ? consentProcedureKindLabel(kind)
+        : (kind === 'punch' ? 'Punch biopsy' : (kind === 'saucerisation' ? 'Deep saucerisation' : (kind === 'curette' ? 'Curette / diathermy' : 'Shave biopsy')));
     if (title) title.textContent = 'Verbal Consent Checklist';
     if (kicker) {
-        kicker.textContent = punch
+        kicker.textContent = kind === 'punch'
             ? 'Punch biopsy — verbal consent (not the written consent form)'
-            : 'Shave / Saucerisation Procedure Consent';
+            : (label + ' consent');
     }
-    if (skip) skip.classList.toggle('hidden', !!punch);
+    if (risks && typeof consentRisksForProcedureKind === 'function') {
+        risks.innerHTML = consentRisksForProcedureKind(kind).map((risk) => `<li>${typeof escapeHtml === 'function' ? escapeHtml(risk) : risk}</li>`).join('');
+    }
+    if (skip) skip.classList.toggle('hidden', kind === 'punch');
     modal.classList.remove('hidden');
 }
 
@@ -1293,9 +1410,27 @@ function resumePendingLesionSave() {
     return saveLesion();
 }
 
+function stampVerbalConsentOnOpenLesion() {
+    const editId = (pendingLesionSaveSource === 'inspector'
+        ? document.getElementById('inspEditLesionId')?.value
+        : document.getElementById('editLesionId')?.value) || '';
+    if (!editId) return;
+    const stamp = { consentStatus: 'verbal', consentedAt: new Date().toISOString() };
+    const apply = (arr) => {
+        if (!Array.isArray(arr)) return;
+        const idx = arr.findIndex((item) => String(item.id) === String(editId));
+        if (idx === -1) return;
+        if (String(arr[idx].consentStatus || '').toLowerCase() === 'written') return;
+        arr[idx] = { ...arr[idx], ...stamp };
+    };
+    if (typeof lesions !== 'undefined') apply(lesions);
+    if (typeof managedLesions !== 'undefined') apply(managedLesions);
+}
+
 function confirmShaveConsent() {
     pendingShaveConsentAction = 'verbal';
     shaveConsentVerified = true;
+    stampVerbalConsentOnOpenLesion();
     closeShaveConsentModal();
     resumePendingLesionSave();
 }
@@ -1315,10 +1450,25 @@ function cancelShaveConsent() {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         PUNCH_SHAVE_BIOPSY_PLAN,
+        PUNCH_BIOPSY_PLAN,
+        SHAVE_BIOPSY_PLAN,
+        DEEP_SAUCERISATION_PLAN,
+        CURETTE_DIATHERMY_PLAN,
         FORMAL_EXCISION_PLAN,
         CONFIRMED_HISTOLOGY_EXCISION_PLAN,
         EXCISION_AFTER_PRIOR_HISTOLOGY_PLAN,
         isPunchShaveBiopsyPlan,
+        isPunchBiopsyPlan,
+        isShaveBiopsyPlan,
+        isDeepSaucerisationPlan,
+        isCuretteDiathermyPlan,
+        isLegacyCombinedBiopsyPlan,
+        biopsyKindFromLesion,
+        biopsyTypeForPlan,
+        lesionTypeForPlan,
+        examPlanSelectValue,
+        lesionAlreadyHasProcedureConsent,
+        shouldPromptVerbalConsent,
         isConfirmedHistologyExcisionPlan,
         isExcisionBookingPlan,
         formPlanValue,

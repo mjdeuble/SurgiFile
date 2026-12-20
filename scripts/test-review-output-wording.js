@@ -143,7 +143,7 @@ eq(
 );
 eq(
     formatExamPlanBadge({ priorLesionId: 'p', plan: 'Punch / Shave Biopsy', biopsyType: 'Punch Biopsy' }),
-    'Punch / Shave Biopsy (Punch Biopsy)',
+    'Punch Biopsy',
     'exam badge names the biopsy'
 );
 eq(

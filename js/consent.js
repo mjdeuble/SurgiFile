@@ -140,7 +140,67 @@ function isConsentExcisionLesion(lesion) {
 function isConsentShaveLesion(lesion) {
     if (!lesion) return false;
     if (typeof lesionType === 'function' && lesionType(lesion) === 'shave') return true;
-    return String(lesion.biopsyType || '').includes('Shave');
+    const biopsyType = String(lesion.biopsyType || '');
+    return /shave/i.test(biopsyType) || /saucer/i.test(biopsyType);
+}
+
+function isConsentCuretteLesion(lesion) {
+    if (!lesion) return false;
+    if (typeof lesionType === 'function' && lesionType(lesion) === 'curette') return true;
+    return /curette/i.test(String(lesion.biopsyType || lesion.plan || ''));
+}
+
+function consentKindFromBiopsyType(biopsyType) {
+    const raw = String(biopsyType || '');
+    if (/curette/i.test(raw)) return 'curette';
+    if (/saucer/i.test(raw) && !/shave/i.test(raw)) return 'saucerisation';
+    if (/punch/i.test(raw) && !/excision/i.test(raw)) return 'punch';
+    if (/shave/i.test(raw)) return 'shave';
+    return 'excision';
+}
+
+function consentRisksForProcedureKind(kind) {
+    if (kind === 'punch') {
+        return [
+            'Bleeding during or after the punch biopsy.',
+            'Wound infection.',
+            'A small scar, and sometimes a stitch.',
+            'The sample may not include the whole lesion, so further treatment can still be needed.'
+        ];
+    }
+    if (kind === 'saucerisation') {
+        return [
+            'Bleeding during or after deep saucerisation.',
+            'Wound infection.',
+            'A deeper wound that heals over one to several weeks, with a scar or dent.',
+            'Colour change of the skin.',
+            'The saucerisation may not remove every cell, so further treatment can still be needed.'
+        ];
+    }
+    if (kind === 'curette') {
+        return [
+            'Bleeding during or after curette and diathermy.',
+            'Wound infection.',
+            'A scar, and colour change of the skin.',
+            'The lesion can recur, so further treatment can still be needed.',
+            'Diathermy is not used if there is a cardiac pacemaker or implanted defibrillator.'
+        ];
+    }
+    if (kind === 'shave') {
+        return [
+            'Bleeding during or after the shave biopsy.',
+            'Wound infection.',
+            'A scar, and colour change of the skin.',
+            'The shave may not remove every cell, so further treatment can still be needed.'
+        ];
+    }
+    return [
+        'Bleeding during or after surgery, including a collection of blood under the skin.',
+        'Wound infection.',
+        'A permanent scar, including a thickened scar.',
+        'Wound edges opening, or stitches working their way out.',
+        'Incomplete excision, which can require a further operation.'
+    ];
 }
 
 function isConsentPunchLesion(lesion) {
@@ -165,20 +225,34 @@ function lesionNeedsFormalConsent(lesion) {
     if (typeof lesionHasProcedureConsent === 'function' && lesionHasProcedureConsent(lesion)) return false;
     if (isConsentExcisionLesion(lesion)) return true;
     if (isConsentShaveLesion(lesion)) return true;
+    if (isConsentCuretteLesion(lesion)) return true;
     return false;
 }
 
 function consentProcedureKindLabel(kind) {
     if (kind === 'shave') return 'Shave biopsy';
+    if (kind === 'saucerisation') return 'Deep saucerisation';
     if (kind === 'punch') return 'Punch biopsy';
+    if (kind === 'curette') return 'Curette / diathermy';
     return 'Excision';
+}
+
+function consentProcedureName(kind) {
+    if (kind === 'shave') return 'Shave biopsy';
+    if (kind === 'saucerisation') return 'Deep saucerisation';
+    if (kind === 'punch') return 'Punch biopsy';
+    if (kind === 'curette') return 'Curette / diathermy';
+    return 'Surgical excision';
 }
 
 function consentProcedureFromLesion(item) {
     const detail = typeof procedureDetailForLesion === 'function' ? procedureDetailForLesion(item) : {};
-    const shave = isConsentShaveLesion(item);
-    const punch = !shave && isConsentPunchLesion(item);
-    const kind = shave ? 'shave' : (punch ? 'punch' : 'excision');
+    const curette = isConsentCuretteLesion(item);
+    const saucerisation = !curette && (/saucer/i.test(String(item.biopsyType || '')) && !/shave/i.test(String(item.biopsyType || ''))
+        || String(item.plan || '') === 'Deep Saucerisation');
+    const shave = !curette && !saucerisation && isConsentShaveLesion(item);
+    const punch = !curette && !saucerisation && !shave && isConsentPunchLesion(item);
+    const kind = curette ? 'curette' : (saucerisation ? 'saucerisation' : (shave ? 'shave' : (punch ? 'punch' : 'excision')));
     const marginFromDetail = detail.margin
         ? (typeof formatMarginDisplay === 'function' ? formatMarginDisplay(detail.margin) : (String(detail.margin) + (/mm/i.test(String(detail.margin)) ? '' : 'mm')))
         : '';
@@ -198,20 +272,18 @@ function consentProcedureFromLesion(item) {
         includeOnConsent: true,
         location: detail.location || item.location || '',
         diagnosis,
-        margin: (shave || punch)
+        margin: (shave || punch || saucerisation || curette)
             ? (item.margin
                 ? (typeof formatMarginDisplay === 'function' ? formatMarginDisplay(item.margin) : (item.margin + (/mm/i.test(String(item.margin)) ? '' : 'mm')))
                 : marginFromDetail)
             : (typeof formatMarginDisplay === 'function'
                 ? (formatMarginDisplay(item.excisionMarginMm || item.excisionMargin || marginFromDetail) || marginFromDetail)
                 : (item.excisionMargin || marginFromDetail || '3mm to 5mm')),
-        reconstruction: shave
-            ? 'Shave / saucerisation'
-            : (punch
-                ? 'Punch biopsy'
-                : (item.excisionReconstruction || (typeof closureToReconstruction === 'function'
+        reconstruction: (shave || punch || saucerisation || curette)
+            ? consentProcedureName(kind)
+            : (item.excisionReconstruction || (typeof closureToReconstruction === 'function'
                     ? closureToReconstruction(typeof normalizeExcisionClosure === 'function' ? normalizeExcisionClosure(item) : (detail.excisionClosureType || item.excisionClosureType))
-                    : 'Direct Linear Closure')))
+                    : 'Direct Linear Closure'))
     };
 }
 
@@ -229,7 +301,7 @@ function importExcisionLesions(options) {
     renderConsentProceduresTable();
     updateConsentRiskPreview();
     if (source.length && !options?.silent) {
-        const shaves = source.filter(isConsentShaveLesion).length;
+        const shaves = source.filter((item) => isConsentShaveLesion(item) || isConsentCuretteLesion(item)).length;
         const reex = source.filter((item) => item.priorLesionId).length;
         const excisions = source.length - shaves;
         const bits = [];
@@ -266,7 +338,7 @@ function renderConsentProceduresTable() {
 
     tbody.innerHTML = consentProcedures.map((p, idx) => {
         const included = p.includeOnConsent !== false;
-        const biopsy = p.procedureKind === 'shave' || p.procedureKind === 'punch';
+        const biopsy = p.procedureKind === 'shave' || p.procedureKind === 'punch' || p.procedureKind === 'saucerisation' || p.procedureKind === 'curette';
         return `
         <tr class="${included ? '' : 'is-excluded'}">
             <td class="p-2 text-center">
@@ -444,13 +516,33 @@ function updateConsentRiskPreview() {
         });
     });
 
+    const procedureRiskBox = document.getElementById('consentProcedureRiskCheckboxes');
+    const excisionRiskBox = document.getElementById('consentExcisionRiskCheckboxes');
+    const kinds = procedures.map((p) => p.procedureKind || 'excision');
+    const hasExcision = !procedures.length || kinds.includes('excision');
+    if (excisionRiskBox) excisionRiskBox.classList.toggle('hidden', !hasExcision);
+    if (procedureRiskBox) {
+        const procedureRisks = [];
+        kinds.filter((kind) => kind !== 'excision').forEach((kind) => {
+            consentRisksForProcedureKind(kind).forEach((risk) => {
+                if (!procedureRisks.includes(risk)) procedureRisks.push(risk);
+            });
+        });
+        procedureRiskBox.innerHTML = procedureRisks.map((risk, i) => `
+            <label class="consent-risk-row">
+                <input type="checkbox" id="chkProcRisk_${i}" checked>
+                <span>${typeof escapeHtml === 'function' ? escapeHtml(risk) : risk}</span>
+            </label>
+        `).join('');
+    }
+
     const reconBox = document.getElementById('consentReconRiskCheckboxes');
     const locBox = document.getElementById('consentLocationRiskCheckboxes');
     const nonTxBox = document.getElementById('consentNonTxRiskCheckboxes');
 
     if (reconBox) {
         if (allReconRisks.length === 0) {
-            const onlyBiopsy = procedures.length && procedures.every((p) => p.procedureKind === 'shave' || p.procedureKind === 'punch');
+            const onlyBiopsy = procedures.length && procedures.every((p) => p.procedureKind === 'shave' || p.procedureKind === 'punch' || p.procedureKind === 'saucerisation' || p.procedureKind === 'curette');
             reconBox.innerHTML = onlyBiopsy
                 ? `<p class="text-slate-500 italic">Biopsy procedures listed. Standard minor surgical risks in section A still apply.</p>`
                 : `<p class="text-slate-500 italic">Direct linear skin closure planned (standard surgical risks apply). Flap, graft, wedge, or secondary-intention risks appear only when that reconstruction is selected.</p>`;
@@ -557,13 +649,20 @@ function collectConsentFormData() {
         || "________________________";
 
     const genRisks = [];
-    if (document.getElementById('riskGenLocalAnaesthetic')?.checked) genRisks.push("Local anaesthetic injection risks: Stinging or discomfort during numbing, minor localized bruising, temporary numbness or muscle weakness, feeling faint (vasovagal reaction), or rare allergic reaction.");
-    if (document.getElementById('riskGenBleeding')?.checked) genRisks.push("Bleeding during or after surgery, resulting in a blood collection under the skin (hematoma) that may require medical drainage.");
-    if (document.getElementById('riskGenInfection')?.checked) genRisks.push("Surgical site infection requiring oral or topical antibiotic therapy or special dressing care.");
-    if (document.getElementById('riskGenScarring')?.checked) genRisks.push("Permanent surgical scar, color or texture change, or thickened/raised scar growth (hypertrophic or keloid scar).");
-    if (document.getElementById('riskGenDehiscence')?.checked) genRisks.push("Opening of wound edges (dehiscence), spitting of internal stitches, or delayed wound healing.");
-    if (document.getElementById('riskGenNumbness')?.checked) genRisks.push("Temporary or permanent nerve numbness, altered skin sensation, or tingling around the surgical area.");
-    if (document.getElementById('riskGenIncomplete')?.checked) genRisks.push("Pathology report showing tumor cells close to or at the cut edge (incomplete excision), requiring a secondary operation (re-excision).");
+    const selectedKinds = selectedConsentProcedures().map((p) => p.procedureKind || 'excision');
+    const includeExcisionRisks = !selectedKinds.length || selectedKinds.includes('excision');
+    selectedKinds.filter((kind) => kind !== 'excision').forEach((kind) => {
+        consentRisksForProcedureKind(kind).forEach((risk) => {
+            if (!genRisks.includes(risk)) genRisks.push(risk);
+        });
+    });
+    if (includeExcisionRisks && document.getElementById('riskGenLocalAnaesthetic')?.checked) genRisks.push("Local anaesthetic injection risks: Stinging or discomfort during numbing, minor localized bruising, temporary numbness or muscle weakness, feeling faint (vasovagal reaction), or rare allergic reaction.");
+    if (includeExcisionRisks && document.getElementById('riskGenBleeding')?.checked) genRisks.push("Bleeding during or after surgery, resulting in a blood collection under the skin (hematoma) that may require medical drainage.");
+    if (includeExcisionRisks && document.getElementById('riskGenInfection')?.checked) genRisks.push("Surgical site infection requiring oral or topical antibiotic therapy or special dressing care.");
+    if (includeExcisionRisks && document.getElementById('riskGenScarring')?.checked) genRisks.push("Permanent surgical scar, color or texture change, or thickened/raised scar growth (hypertrophic or keloid scar).");
+    if (includeExcisionRisks && document.getElementById('riskGenDehiscence')?.checked) genRisks.push("Opening of wound edges (dehiscence), spitting of internal stitches, or delayed wound healing.");
+    if (includeExcisionRisks && document.getElementById('riskGenNumbness')?.checked) genRisks.push("Temporary or permanent nerve numbness, altered skin sensation, or tingling around the surgical area.");
+    if (includeExcisionRisks && document.getElementById('riskGenIncomplete')?.checked) genRisks.push("Pathology report showing tumor cells close to or at the cut edge (incomplete excision), requiring a secondary operation (re-excision).");
 
     return {
         name,
@@ -586,22 +685,23 @@ function collectConsentFormData() {
 }
 
 function formatConsentProcedureLines(p, idx) {
-    const shave = p.procedureKind === 'shave';
+    const shave = p.procedureKind === 'shave' || p.procedureKind === 'saucerisation';
     const punch = p.procedureKind === 'punch';
+    const curette = p.procedureKind === 'curette';
     const lines = [
         (idx + 1) + '. ' + String(p.location || 'Site').toUpperCase(),
-        '   Procedure: ' + (shave ? 'Shave biopsy / saucerisation' : (punch ? 'Punch biopsy' : 'Surgical excision')),
+        '   Procedure: ' + consentProcedureName(p.procedureKind),
         '   Provisional diagnosis: ' + (p.diagnosis || '')
     ];
     if (p.margin) lines.push('   Planned margin: ' + p.margin);
-    if (!shave && !punch && p.reconstruction) lines.push('   Reconstruction: ' + p.reconstruction);
+    if (!shave && !punch && !curette && p.reconstruction) lines.push('   Reconstruction: ' + p.reconstruction);
     return lines.join('\n');
 }
 
 function buildConsentPlainText(data) {
     const d = data || collectConsentFormData();
     const bullets = (items, fallback) => (items && items.length ? items : [fallback]).map((item) => '- ' + item).join('\n');
-    let txt = '=== INFORMED CONSENT FOR SURGICAL EXCISION ===\n';
+    let txt = '=== INFORMED CONSENT FOR THE PROCEDURE ===\n';
     txt += 'Patient Informed Consent & Material Risk Disclosure\n';
     txt += 'Date: ' + d.dateStr + '\n\n';
     txt += 'Patient Full Name: ' + d.name + '\n';
@@ -662,15 +762,16 @@ function buildConsentPlainText(data) {
 
 function consentProcedureHtml(p, idx) {
     const esc = typeof escapeHtml === 'function' ? escapeHtml : (value) => String(value || '');
-    const shave = p.procedureKind === 'shave';
+    const shave = p.procedureKind === 'shave' || p.procedureKind === 'saucerisation';
     const punch = p.procedureKind === 'punch';
+    const curette = p.procedureKind === 'curette';
     const bits = [
         '<strong style="text-transform:uppercase;">' + esc(p.location || 'Site') + '</strong>',
-        'Procedure: ' + (shave ? 'Shave biopsy / saucerisation' : (punch ? 'Punch biopsy' : 'Surgical excision')),
+        'Procedure: ' + consentProcedureName(p.procedureKind),
         'Provisional diagnosis: ' + esc(p.diagnosis || '')
     ];
     if (p.margin) bits.push('Planned margin: ' + esc(p.margin));
-    if (!shave && !punch && p.reconstruction) bits.push('Reconstruction: ' + esc(p.reconstruction));
+    if (!shave && !punch && !curette && p.reconstruction) bits.push('Reconstruction: ' + esc(p.reconstruction));
     return '<li style="margin-bottom:10px;">' + bits.join('<br>') + '</li>';
 }
 
@@ -702,7 +803,7 @@ function buildConsentPrintHtml(data) {
         </head>
         <body>
             <div>
-                <h1>INFORMED CONSENT FOR SURGICAL EXCISION</h1>
+                <h1>INFORMED CONSENT FOR THE PROCEDURE</h1>
                 <div class="subtitle">Patient Informed Consent & Material Risk Disclosure Document</div>
             </div>
 
@@ -910,4 +1011,14 @@ function printConsentHtml(data) {
 
 function printExcisionConsentPDF() {
     generateExcisionConsent({ print: true });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        consentKindFromBiopsyType,
+        consentRisksForProcedureKind,
+        consentProcedureKindLabel,
+        consentProcedureName,
+        isConsentCuretteLesion
+    };
 }

@@ -114,8 +114,8 @@ function aftercareIsBiopsy(lesion) {
     const plan = String(lesion?.plan || '');
     const detail = typeof procedureDetailForLesion === 'function' ? procedureDetailForLesion(lesion) : {};
     const proc = String(detail.procedure || lesion?.biopsyType || '');
-    if (plan.includes('Biopsy')) return true;
-    if (/shave|punch/i.test(proc) && !aftercareIsExcision(lesion)) return true;
+    if (plan.includes('Biopsy') || /saucer/i.test(plan)) return true;
+    if (/shave|punch|saucer/i.test(proc) && !aftercareIsExcision(lesion)) return true;
     return false;
 }
 
@@ -232,6 +232,8 @@ function aftercareTopicsFromLesions(list) {
             if (closure === 'graft') topics.add('graft');
             if (closure === 'secondary') topics.add('secondary');
         } else if (aftercareIsExcision(lesion)) topics.add('excision-planned');
+        else if (/curette/i.test(String(lesion.biopsyType || lesion.plan || '')) || (typeof lesionType === 'function' && lesionType(lesion) === 'curette')) topics.add('curette');
+        else if (aftercareIsBiopsy(lesion) && (/saucer/i.test(String(lesion.biopsyType || lesion.plan || '')))) topics.add('saucerisation');
         else if (aftercareIsBiopsy(lesion) && (/shave/i.test(String(lesion.biopsyType || '')) || (typeof lesionType === 'function' && lesionType(lesion) === 'shave'))) topics.add('shave');
         else if (aftercareIsBiopsy(lesion) && (/punch/i.test(String(lesion.biopsyType || '')) || (typeof lesionType === 'function' && lesionType(lesion) === 'punch'))) topics.add('punch');
         else if (aftercareIsBiopsy(lesion) || aftercareProcedureDone(lesion)) topics.add('biopsy');
@@ -311,7 +313,9 @@ function aftercareTreatmentBlocks(list) {
 
     const anyExcisionPlanned = list.some((l) => aftercareIsExcision(l) && !aftercareProcedureDone(l));
     const anyExcisionDone = list.some((l) => aftercareIsExcision(l) && aftercareProcedureDone(l));
-    const anyShave = list.some((l) => aftercareIsBiopsy(l) && (/shave/i.test(String(l.biopsyType || '')) || (typeof lesionType === 'function' && lesionType(l) === 'shave')));
+    const anySaucerisation = list.some((l) => /saucer/i.test(String(l.biopsyType || l.plan || '')));
+    const anyCurette = list.some((l) => /curette/i.test(String(l.biopsyType || l.plan || '')) || (typeof lesionType === 'function' && lesionType(l) === 'curette'));
+    const anyShave = list.some((l) => aftercareIsBiopsy(l) && !/saucer/i.test(String(l.biopsyType || l.plan || '')) && (/shave/i.test(String(l.biopsyType || '')) || (typeof lesionType === 'function' && lesionType(l) === 'shave')));
     const anyPunch = list.some((l) => aftercareIsBiopsy(l) && (/punch/i.test(String(l.biopsyType || '')) || (typeof lesionType === 'function' && lesionType(l) === 'punch')));
     const anyBiopsy = list.some((l) => aftercareIsBiopsy(l));
     const anyFlap = list.some((l) => aftercareProcedureDone(l) && aftercareClosureKind(l) === 'flap');
@@ -372,8 +376,24 @@ function aftercareTreatmentBlocks(list) {
         ]);
     }
 
+    if (anySaucerisation) {
+        add('saucerisation', 'After deep saucerisation', [
+            'A deeper disc of skin has been removed. The wound heals from the base and usually takes longer than a shave.',
+            'Keep the area clean. A dressing and ointment are used as advised. Expect a scab, then a scar or small dent.',
+            'Contact the clinic if bleeding does not settle, or if the area becomes increasingly red, hot, painful, or discharges pus.'
+        ]);
+    }
+
+    if (anyCurette) {
+        add('curette', 'After curette and diathermy', [
+            'The lesion has been scraped and the base treated with diathermy. A scab will form.',
+            'Keep the area clean and use the ointment or dressing you were given. Healing often takes 1–3 weeks.',
+            'A scar or colour change can remain. Contact the clinic if the area becomes increasingly red, hot, painful, or discharges pus.'
+        ]);
+    }
+
     if (anyShave || (anyBiopsy && !anyPunch && !anyShave)) {
-        add('shave', 'After a shave / saucerisation biopsy', [
+        add('shave', 'After a shave biopsy', [
             'The surface of the skin has been sampled. A scab will form. Keep the area clean and dry for 24 hours, then you may gently wash and pat dry.',
             'A little weeping or a blood-spot on the dressing is expected. Apply Vaseline or the ointment you were given once or twice daily after the first day, and a simple plaster if clothing rubs.',
             'The site often looks like a graze for 1–3 weeks. Colour change can last longer. Pathology results are typically available in the timeframe your doctor discussed; we will contact you, or you may be sent an SMS if you agreed to that.'

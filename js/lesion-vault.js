@@ -3,7 +3,7 @@
 
 const LESION_SCHEMA_VERSION = 3;
 
-const LESION_TYPES = ['shave', 'punch', 'excision', 'topical', 'none'];
+const LESION_TYPES = ['shave', 'punch', 'excision', 'curette', 'topical', 'none'];
 
 const LESION_STATUSES = {
     awaiting_assessment: 'Awaiting Assessment',
@@ -729,7 +729,8 @@ function linkedLesionPlansReexcision(lesion) {
     if (/biopsy/i.test(plan) && !/excision/i.test(plan)) return false;
     if (/monitor/i.test(plan)) return false;
     const type = typeof lesionType === 'function' ? lesionType(lesion) : String(lesion.type || '');
-    if (type === 'shave' || type === 'punch' || type === 'topical') return false;
+    if (type === 'shave' || type === 'punch' || type === 'topical' || type === 'curette') return false;
+    if (/saucer|curette/i.test(plan)) return false;
     if (type === 'excision') return true;
     return /excision/i.test(plan);
 }
@@ -780,10 +781,10 @@ function lesionIsOpenForProcedure(lesion) {
     if (status === 'awaiting_assessment') return false;
     if (isInactiveForProcedureStatus(status)) return false;
     const t = lesionType(lesion);
-    if (t === 'punch' || t === 'shave' || t === 'excision') return true;
+    if (t === 'punch' || t === 'shave' || t === 'excision' || t === 'curette') return true;
     if (planned) return true;
     const plan = String(lesion.plan || '');
-    return plan.includes('Excision') || plan.includes('Biopsy');
+    return plan.includes('Excision') || plan.includes('Biopsy') || /saucer/i.test(plan) || /curette/i.test(plan);
 }
 
 function sanitizeOpenReexcisionChild(lesion) {
@@ -822,12 +823,13 @@ function deriveLesionType(record) {
     const biopsyType = String(record?.biopsyType || '');
     const blob = [procedure, punchType, biopsyType].join(' ');
 
-    if (/shave/i.test(blob) || /^shave$/i.test(procedure)) return 'shave';
+    if (/curette/i.test(blob) || /curette/i.test(plan)) return 'curette';
+    if (/shave/i.test(blob) || /saucer/i.test(blob) || /^shave$/i.test(procedure) || /saucer/i.test(plan)) return 'shave';
     if (/punch excision/i.test(punchType) || /formal excision/i.test(punchType)) return 'excision';
     if (/^excision$/i.test(procedure) || plan.includes('Excision') || record?.managementStatus === 'planned_excision') {
         return 'excision';
     }
-    if (/^punch$/i.test(procedure) || /punch/i.test(biopsyType) || /punch/i.test(punchType)) return 'punch';
+    if (/^punch$/i.test(procedure) || /punch/i.test(biopsyType) || /punch/i.test(punchType) || plan === 'Punch Biopsy') return 'punch';
     if (record?.managementStatus === 'awaiting_biopsy') return /shave/i.test(blob) ? 'shave' : 'punch';
     return 'none';
 }
@@ -850,7 +852,7 @@ function isExcisionLesion(lesion) {
 
 function isVerbalConsentBiopsyType(biopsyType) {
     const raw = String(biopsyType || '');
-    if (/shave/i.test(raw)) return true;
+    if (/shave/i.test(raw) || /saucer/i.test(raw) || /curette/i.test(raw)) return true;
     if (/punch/i.test(raw) && !/excision/i.test(raw)) return true;
     return false;
 }
@@ -858,6 +860,10 @@ function isVerbalConsentBiopsyType(biopsyType) {
 function isDiagnosticBiopsyType(lesion) {
     const t = lesionType(lesion);
     return t === 'punch' || t === 'shave';
+}
+
+function isCuretteLesion(lesion) {
+    return lesionType(lesion) === 'curette';
 }
 
 function lesionConsentStatus(lesion) {
@@ -877,7 +883,7 @@ function lesionConsentLabel(lesion) {
 function lesionConsentRequirement(lesion) {
     const t = typeof lesionType === 'function' ? lesionType(lesion) : String(lesion?.type || '');
     if (t === 'excision') return 'written';
-    if (t === 'shave' || t === 'punch') return 'verbal';
+    if (t === 'shave' || t === 'punch' || t === 'curette') return 'verbal';
     const plan = String(lesion?.plan || '');
     const procedure = String(lesion?.procedureDetail?.procedure || lesion?.procedure || '');
     if (plan.includes('Excision') || /^excision$/i.test(procedure)) return 'written';
@@ -1587,7 +1593,8 @@ async function applyHistologyCaseToSiblings(sourceId, caseNumber) {
 
 function restorePriorTypeFromProcedure(lesion) {
     const proc = String(lesion?.procedureDetail?.procedure || lesion?.procedure || '');
-    if (/shave/i.test(proc)) return 'shave';
+    if (/curette/i.test(proc)) return 'curette';
+    if (/shave/i.test(proc) || /saucer/i.test(proc)) return 'shave';
     if (/punch/i.test(proc)) return 'punch';
     if (/excision/i.test(proc)) return 'excision';
     if (typeof isTopicalPlan === 'function' && isTopicalPlan(lesion?.plan)) return 'topical';
@@ -1937,7 +1944,7 @@ async function applyLesionConsent(id, kind) {
             appendLesionTimeline(managed, {
                 type: 'consent',
                 note: nextKind === 'verbal'
-                    ? 'Verbal consent (shave / saucerisation)'
+                    ? 'Verbal consent'
                     : 'Written surgical consent generated',
                 planAfter: managed.currentPlan || ''
             });
@@ -1949,7 +1956,7 @@ async function applyLesionConsent(id, kind) {
 
 function deriveLesionStatusFromPlan(record) {
     const plan = record?.plan || '';
-    if (plan.includes('Biopsy') || plan.includes('Excision')) return 'planned_procedure';
+    if (plan.includes('Biopsy') || plan.includes('Excision') || /saucer/i.test(plan) || /curette/i.test(plan)) return 'planned_procedure';
     if (typeof isTopicalPlan === 'function' ? isTopicalPlan(plan) : /topical/i.test(plan)) {
         const hasFu = hasScheduledFollowUp(record.topicalFollowUp);
         if (record.topicalDecision === 'declined') return hasFu ? 'topical_followup' : 'no_followup';
@@ -3947,7 +3954,7 @@ async function persistSessionLesionToVault(sessionLesion, options) {
         appendLesionTimeline(next, {
             type: 'consent',
             note: nextConsent === 'verbal'
-                ? 'Verbal consent (shave / saucerisation)'
+                ? 'Verbal consent'
                 : 'Written surgical consent generated',
             planAfter: next.currentPlan || ''
         });
@@ -4859,6 +4866,8 @@ if (typeof module !== 'undefined' && module.exports) {
         applyAdviceFromContact,
         setManagedLesionStatus,
         isVerbalConsentBiopsyType,
+        isCuretteLesion,
+        lesionType,
         lesionConsentRequirement,
         lesionHasProcedureConsent,
         practiceLesionPotNumber,

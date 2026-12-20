@@ -31,6 +31,8 @@ function eq(actual, expected, label) {
 eq(isVerbalConsentBiopsyType('Punch Biopsy'), true, 'punch biopsy is verbal');
 eq(isVerbalConsentBiopsyType('Punch Excision'), false, 'punch excision is not verbal-only');
 eq(isVerbalConsentBiopsyType('Shave / Deep Saucerisation Biopsy'), true, 'shave is verbal');
+eq(isVerbalConsentBiopsyType('Deep Saucerisation'), true, 'deep saucerisation is verbal');
+eq(isVerbalConsentBiopsyType('Curette / Diathermy'), true, 'curette / diathermy is verbal');
 eq(isVerbalConsentBiopsyType(''), false, 'empty biopsy type is not verbal');
 
 eq(lesionConsentRequirement({ type: 'punch' }), 'verbal', 'punch lesion requires verbal');
