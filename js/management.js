@@ -1503,9 +1503,13 @@ function renderInspectorHistologyReport(lesion, kind, specimenIndex, options) {
     const canEditResult = kind === 'current' && canUpdateResult(lesion);
     const inlineEntry = kind === 'current' && typeof inspectorNeedsHistologyEntry === 'function'
         && inspectorNeedsHistologyEntry(lesion) && !microscopy;
-    const resultBtn = canEditResult && !inlineEntry
-        ? histoResultActions(id, microscopy)
+    const correctBtn = kind === 'current' && typeof completedParentCanBeCorrected === 'function'
+        && completedParentCanBeCorrected(lesion)
+        ? histoInlineButton('Correct plan', `openCorrectCompletedPlan('${id}')`)
         : '';
+    const resultBtn = canEditResult && !inlineEntry
+        ? histoResultActions(id, microscopy) + correctBtn
+        : correctBtn;
     const rows = [
         histoReportRow('Laboratory', lab),
         histoReportRow('Diagnosis', dx || (done && !microscopy ? 'Pending' : '')),
@@ -3517,9 +3521,12 @@ function openManageLesionModal(id) {
     const awaitsPlan = typeof lesionLifecycleStatus === 'function'
         ? lesionLifecycleStatus(lesion) === 'awaiting_plan'
         : lesion?.managementStatus === 'awaiting_plan';
+    const alreadyManaged = typeof lesionHasAppliedFurtherManagement === 'function'
+        && lesionHasAppliedFurtherManagement(lesion);
     const furtherChoice = document.getElementById('manageLesionFurtherChoice');
-    if (furtherChoice) furtherChoice.classList.toggle('hidden', !!awaitsPlan);
-    const further = !bookedProcedure && !awaitsPlan && (lesion?.resultPlan === 'further_management' || lesion?.resultPlan === 'plan_excision');
+    if (furtherChoice) furtherChoice.classList.toggle('hidden', !!awaitsPlan || alreadyManaged);
+    const further = !bookedProcedure && !awaitsPlan && !alreadyManaged
+        && (lesion?.resultPlan === 'further_management' || lesion?.resultPlan === 'plan_excision');
     manageLesionNfaConfirmed = alreadyNfa && !further;
     document.querySelectorAll('input[name="histologyNext"]').forEach((el) => { el.checked = false; });
     let planVal = '';
@@ -3609,6 +3616,12 @@ async function submitManageLesionModal() {
         showToast('Choose the management plan on the lesion.');
         closeManageLesionModal();
         if (typeof selectChartLesion === 'function') selectChartLesion(id);
+        return false;
+    }
+    if ((next === 'further_management' || next === 'plan_excision')
+        && typeof lesionHasAppliedFurtherManagement === 'function'
+        && lesionHasAppliedFurtherManagement(lesion)) {
+        showToast('Further management is already open. Correct the completed lesion if that was a mistake.');
         return false;
     }
     if (next !== 'no_followup' && next !== 'further_management' && next !== 'plan_excision') {
@@ -3904,6 +3917,59 @@ function clearHistologyResultTarget() {
         .find((item) => String(item.id) === String(id))
         || (typeof lesions !== 'undefined' ? lesions : []).find((item) => String(item.id) === String(id))
         || null;
+}
+
+let correctCompletedPlanId = '';
+
+function openCorrectCompletedPlan(id) {
+    correctCompletedPlanId = String(id || '');
+    const lesion = (typeof managedLesions !== 'undefined' ? managedLesions : [])
+        .find((item) => String(item.id) === correctCompletedPlanId)
+        || (typeof lesions !== 'undefined' ? lesions : []).find((item) => String(item.id) === correctCompletedPlanId);
+    const body = document.getElementById('correctCompletedPlanBody');
+    const who = [lesion?.patientName || '', lesion?.location || ''].filter(Boolean).join(' — ');
+    const text = 'This returns the lesion to awaiting plan. An unused next episode is closed. Billing stays on this lesion.';
+    if (body) body.textContent = (who ? (who + '. ') : '') + text;
+    const modal = document.getElementById('correctCompletedPlanModal');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeCorrectCompletedPlan() {
+    correctCompletedPlanId = '';
+    const modal = document.getElementById('correctCompletedPlanModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function confirmCorrectCompletedPlan() {
+    const id = correctCompletedPlanId;
+    if (!id || typeof correctCompletedParentPlan !== 'function') {
+        closeCorrectCompletedPlan();
+        showToast('Could not find that lesion.');
+        return false;
+    }
+    const save = async () => {
+        const outcome = await correctCompletedParentPlan(id);
+        if (!outcome?.ok) {
+            showToast(outcome?.reason === 'started'
+                ? 'The next procedure has started, so this plan stays as it is.'
+                : 'This lesion cannot be returned to awaiting plan.');
+            return false;
+        }
+        closeCorrectCompletedPlan();
+        showToast('Returned to awaiting plan. Billing stays on this lesion.');
+        if (typeof selectedChartLesionId !== 'undefined') selectedChartLesionId = String(id);
+        if (typeof renderChartLesionInspector === 'function') renderChartLesionInspector({ force: true });
+        if (typeof renderChartLesionTree === 'function') renderChartLesionTree();
+        if (typeof renderManagedLesions === 'function') renderManagedLesions();
+        return true;
+    };
+    if (typeof runBusyAction === 'function') {
+        return runBusyAction('Correcting plan…', save, {
+            button: document.getElementById('btnConfirmCorrectCompletedPlan'),
+            buttonText: 'Correcting…'
+        });
+    }
+    return save();
 }
 
 function openClearHistologyResult(id) {
@@ -4590,6 +4656,7 @@ if (typeof module !== 'undefined' && module.exports) {
         formatLesionEpisodePlainText,
         formatLesionEpisodePlainLines,
         renderInspectorPlanCard,
+        renderInspectorHistologyReport,
         lesionAlreadyClinicallyFinalised
     };
 }

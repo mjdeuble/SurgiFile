@@ -1191,6 +1191,17 @@ function findLiveReexcisionChild(prior) {
     return findLinkedReexcisionChild(prior.id);
 }
 
+function linkedChildProcedureStarted(child) {
+    if (!child) return false;
+    if (lesionProcedureDone(child)) return true;
+    return canonicalLesionStatus(child.managementStatus) === 'current_case';
+}
+
+function lesionHasAppliedFurtherManagement(lesion) {
+    if (!lesion) return false;
+    return !!(lesion.linkedReexcisionId || lesion.linkedChildId || findLinkedReexcisionChild(lesion.id));
+}
+
 function lesionHasOwnCompletedEpisode(lesion) {
     return !!(lesion
         && typeof lesionProcedureDone === 'function'
@@ -4087,6 +4098,9 @@ async function recordHistologyOutcome(id, resultText, nextAction, billingType, e
         ? lesionLifecycleStatus(lesion)
         : canonicalLesionStatus(lesion.managementStatus);
     let action = nextAction === 'plan_excision' ? 'further_management' : nextAction;
+    if (action === 'further_management' && lesionHasAppliedFurtherManagement(lesion)) {
+        return { lesion, alreadyOpen: true };
+    }
     const contact = extras.contact || 'mark_for_contact';
     const fileNoCall = !!extras.fileNoCall && action === 'no_followup';
     const proposedPlan = String(extras.proposedPlan || '').trim();
@@ -4270,6 +4284,72 @@ function clearSavedHistologyResult(lesion) {
         if (suggestion && suggestion.ready && suggestion.summary) lesion.suggestedMbsItems = suggestion.summary;
     }
     return { ok: true, restored, linked };
+}
+
+function completedParentCanBeCorrected(lesion) {
+    if (!lesion || !lesionHasSavedHistology(lesion)) return false;
+    const finalised = lesionIsClinicallyFinalised(lesion)
+        || !!(lesion.linkedReexcisionId || lesion.linkedChildId);
+    if (!finalised) return false;
+    const child = findLinkedReexcisionChild(lesion.id)
+        || (lesion.linkedReexcisionId || lesion.linkedChildId
+            ? findLesionRecordById(lesion.linkedReexcisionId || lesion.linkedChildId)
+            : null);
+    return !(child && linkedChildProcedureStarted(child));
+}
+
+async function correctCompletedParentPlan(id) {
+    const lesion = (typeof managedLesions !== 'undefined' ? managedLesions : [])
+        .find((item) => String(item.id) === String(id));
+    if (!lesion) return { ok: false, reason: 'missing' };
+    const finalised = lesionIsClinicallyFinalised(lesion)
+        || !!(lesion.linkedReexcisionId || lesion.linkedChildId);
+    if (!finalised) return { ok: false, reason: 'open' };
+    if (!lesionHasSavedHistology(lesion)) return { ok: false, reason: 'result' };
+    const child = findLinkedReexcisionChild(lesion.id)
+        || (lesion.linkedReexcisionId || lesion.linkedChildId
+            ? findLesionRecordById(lesion.linkedReexcisionId || lesion.linkedChildId)
+            : null);
+    if (child && linkedChildProcedureStarted(child)) return { ok: false, reason: 'started' };
+    const billingRecordId = lesion.billingRecordId || '';
+    lesion.linkedReexcisionId = '';
+    lesion.linkedChildId = '';
+    lesion.resultPlan = '';
+    lesion.clinicallyFinalisedAt = '';
+    lesion.managementStatus = 'awaiting_plan';
+    lesion.currentPlan = 'Awaiting plan';
+    if (typeof appendLesionTimeline === 'function') {
+        appendLesionTimeline(lesion, {
+            type: 'plan',
+            note: child
+                ? 'Plan corrected. Returned to awaiting plan and closed the unused next episode.'
+                : 'Plan corrected. Returned to awaiting plan.',
+            planAfter: 'Awaiting plan'
+        });
+    }
+    await saveManagedLesionRecord(lesion, 'plan:corrected', 'Returned to awaiting plan', { silent: true });
+    if (child && !linkedChildProcedureStarted(child)) {
+        child.priorLesionId = '';
+        child.linkedReexcisionId = '';
+        child.linkedChildId = '';
+        child.managementStatus = 'no_followup';
+        child.currentPlan = 'Unused plan closed';
+        child.clinicallyFinalisedAt = child.clinicallyFinalisedAt || new Date().toISOString();
+        if (typeof appendLesionTimeline === 'function') {
+            appendLesionTimeline(child, {
+                type: 'plan',
+                note: 'Closed because the earlier plan was corrected.',
+                planAfter: 'Unused plan closed'
+            });
+        }
+        await saveManagedLesionRecord(child, 'plan:unlinked', 'Unused plan closed', { silent: true });
+    }
+    return {
+        ok: true,
+        lesion,
+        unlinkedChildId: child?.id || '',
+        billingRecordId
+    };
 }
 
 async function applyAdviceFromContact(lesion) {
@@ -4767,6 +4847,10 @@ if (typeof module !== 'undefined' && module.exports) {
         spawnFurtherManagementChild,
         recordHistologyOutcome,
         assignResultTreatment,
+        correctCompletedParentPlan,
+        completedParentCanBeCorrected,
+        lesionHasAppliedFurtherManagement,
+        linkedChildProcedureStarted,
         saveHistologyLesionAndBill,
         statusAfterSavedHistology,
         isRequiresManagementStatus,
