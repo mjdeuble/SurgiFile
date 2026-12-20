@@ -66,8 +66,10 @@ global.lesionProcedureDone = (item) => !!(item?.procedureCompletedAt || item?.ex
     eq(saved.resultOnly, true, 'a result-only save stays on the result');
     eq(resultLesion.histologyResult, 'SCC, completely excised', 'the result is stored on the lesion');
     eq(resultLesion.histologyDiagnosis, 'SCC', 'the diagnosis is stored on the lesion');
-    eq(resultLesion.managementStatus, 'needs_contact', 'a new result leaves the awaiting queue');
+    eq(resultLesion.managementStatus, 'awaiting_plan', 'a new result leaves the awaiting queue for a plan');
+    eq(resultLesion.currentPlan, 'Awaiting plan', 'a new result waits for the plan on the same lesion');
     eq(billCalls, 1, 'the bill is updated once for the result');
+    eq(resultLesion.linkedChildId || '', '', 'saving the result does not open a child lesion');
 
     const day = '2026-11-24T02:00:00.000Z';
     const source = { id: 'S', chartId: 'c1', histologyCaseNumber: 'S26-1', procedureCompletedAt: day, history: [] };

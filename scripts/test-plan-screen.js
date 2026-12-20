@@ -137,11 +137,14 @@ const signed = {
     type: 'excision',
     procedureCompletedAt: '2026-10-01T00:00:00.000Z',
     histologyResult: 'BCC, margins clear',
-    managementStatus: 'needs_contact'
+    managementStatus: 'awaiting_plan'
 };
 const resultForm = chart.renderInspectorPlanContactForm(signed);
 has(resultForm, 'Clinical plan', 'histology sign-off still shows Clinical plan');
-has(resultForm, 'Needs further management', 'histology sign-off still offers further management');
+has(resultForm, 'No further action', 'histology sign-off can still end the lesion');
+has(resultForm, 'Management plan', 'histology sign-off asks for the real plan');
+lacks(resultForm, 'Needs further management', 'histology sign-off does not ask for a proposed action first');
+lacks(resultForm, 'Proposed plan', 'histology sign-off does not show the proposed-plan step');
 
 const noResult = {
     id: 'nr-1',

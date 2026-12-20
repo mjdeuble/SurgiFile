@@ -48,6 +48,8 @@ eq(shown(lesion('planned_procedure', '2026-11-03')), false, 'planned procedure d
 eq(shown(lesion('planned_procedure', '2026-11-02')), true, 'planned procedure due today stays');
 eq(shown(lesion('needs_contact', '2026-10-01')), true, 'past contact date stays');
 eq(shown(lesion('needs_contact', '2026-11-03')), false, 'requires management dated ahead is hidden');
+eq(shown(lesion('awaiting_plan', '')), true, 'awaiting plan with no date stays');
+eq(shown(lesion('awaiting_plan', '2026-11-03')), false, 'awaiting plan dated ahead is hidden');
 eq(shown(lesion('appointment_requested', '2026-11-03')), false, 'a requested appointment dated ahead is hidden');
 eq(shown(lesion('awaiting_assessment', '2026-11-02')), true, 'assessment due today stays');
 eq(shown(lesion('awaiting_assessment', '')), true, 'assessment with no date stays');

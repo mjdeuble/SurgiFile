@@ -190,7 +190,7 @@ function lesionMatchesFilter(lesion, filter) {
         : (filter === 'requires_management' || filter === 'needs_contact' || filter === 'appointment_requested')) {
         return typeof isRequiresManagementStatus === 'function'
             ? isRequiresManagementStatus(status)
-            : ['awaiting_assessment', 'needs_contact', 'appointment_requested'].includes(status);
+            : ['awaiting_assessment', 'awaiting_plan', 'needs_contact', 'appointment_requested'].includes(status);
     }
     if (typeof isCompletedManagementFilter === 'function'
         ? isCompletedManagementFilter(filter)
@@ -350,6 +350,7 @@ const CHART_BOARD_STATUS_GROUPS = [
     ['current_case', 'In procedure'],
     ['awaiting_assessment', 'Awaiting assessment'],
     ['awaiting_histology', 'Awaiting results'],
+    ['awaiting_plan', 'Awaiting plan'],
     ['needs_contact', 'Needs contact'],
     ['appointment_requested', 'Appointment requested'],
     ['topical_followup', 'Topical follow-up'],
@@ -3513,7 +3514,12 @@ function openManageLesionModal(id) {
     const alreadyNfa = lesionAlreadyClinicallyFinalised(lesion) || lesion?.resultPlan === 'no_followup';
     const bookedProcedure = typeof lesionReviewDispositionKind === 'function'
         && lesionReviewDispositionKind(lesion) === 'cancel_plan';
-    const further = !bookedProcedure && (lesion?.resultPlan === 'further_management' || lesion?.resultPlan === 'plan_excision');
+    const awaitsPlan = typeof lesionLifecycleStatus === 'function'
+        ? lesionLifecycleStatus(lesion) === 'awaiting_plan'
+        : lesion?.managementStatus === 'awaiting_plan';
+    const furtherChoice = document.getElementById('manageLesionFurtherChoice');
+    if (furtherChoice) furtherChoice.classList.toggle('hidden', !!awaitsPlan);
+    const further = !bookedProcedure && !awaitsPlan && (lesion?.resultPlan === 'further_management' || lesion?.resultPlan === 'plan_excision');
     manageLesionNfaConfirmed = alreadyNfa && !further;
     document.querySelectorAll('input[name="histologyNext"]').forEach((el) => { el.checked = false; });
     let planVal = '';
@@ -3596,6 +3602,15 @@ async function submitManageLesionModal() {
     const hasExistingResult = typeof lesionHasSavedHistology === 'function'
         ? lesionHasSavedHistology(lesion)
         : !!String(lesion?.histologyResult || '').trim();
+    const awaitsPlan = typeof lesionLifecycleStatus === 'function'
+        ? lesionLifecycleStatus(lesion) === 'awaiting_plan'
+        : lesion?.managementStatus === 'awaiting_plan';
+    if (awaitsPlan && next !== 'no_followup') {
+        showToast('Choose the management plan on the lesion.');
+        closeManageLesionModal();
+        if (typeof selectChartLesion === 'function') selectChartLesion(id);
+        return false;
+    }
     if (next !== 'no_followup' && next !== 'further_management' && next !== 'plan_excision') {
         showToast('Choose no further action, or needs further management.');
         return false;
@@ -3862,8 +3877,7 @@ async function submitHistologyModal() {
             : 'Result saved. Set the plan in Manage lesion.';
         if (saved?.lesion && (typeof lesionLifecycleStatus === 'function'
             ? lesionLifecycleStatus(saved.lesion)
-            : saved.lesion.managementStatus) === 'needs_contact'
-            && /set the plan/i.test(String(saved.lesion.currentPlan || ''))) {
+            : saved.lesion.managementStatus) === 'awaiting_plan') {
             message = fromInspector
                 ? 'Result recorded. Set the plan below.'
                 : 'Result recorded. Set the plan in Manage lesion.';

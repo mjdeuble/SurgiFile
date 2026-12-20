@@ -40,7 +40,10 @@ function clinicalChartLesions() {
 
 function chartTreeLesions() {
     const items = typeof clinicalChartLesions === 'function' ? clinicalChartLesions() : [];
-    return items.filter((item) => typeof isClinicalLesionTile !== 'function' || isClinicalLesionTile(item));
+    return items.filter((item) => {
+        if (typeof isClinicalLesionTile !== 'function' || isClinicalLesionTile(item)) return true;
+        return String(item?.id || '') === String(selectedChartLesionId || '');
+    });
 }
 
 function isVisitLesion(id) {
@@ -83,6 +86,7 @@ function lesionStatusLabel(lesion) {
     else if (status === 'planned_procedure' && type === 'shave') label = 'Planned procedure · Shave';
     else if (status === 'planned_procedure') label = 'Planned procedure';
     else if (status === 'awaiting_histology') label = 'Awaiting results';
+    else if (status === 'awaiting_plan') label = lesion?.contactUrgent ? 'Awaiting plan · Urgent' : 'Awaiting plan';
     else if (status === 'needs_contact') label = lesion?.contactUrgent ? 'Needs contact · Urgent' : 'Needs contact';
     else if (status === 'appointment_requested') label = 'Appointment requested';
     else if (status === 'awaiting_assessment' && lesion?.monitorFollowUp && lesion.monitorFollowUp !== 'none'
@@ -328,10 +332,12 @@ function compareChartTreeLesions(a, b) {
 
 function practiceVisibleLesions() {
     const items = (typeof managedLesions !== 'undefined' ? managedLesions : [])
-        .filter((item) => typeof isClinicalLesionTile !== 'function' || isClinicalLesionTile(item));
+        .filter((item) => typeof isClinicalLesionTile !== 'function' || isClinicalLesionTile(item)
+            || String(item?.id || '') === String(selectedChartLesionId || ''));
     const filter = typeof mgmtActiveFilter !== 'undefined' ? mgmtActiveFilter : 'open';
     if (filter === 'billing' || filter === 'notes') return [];
-    const matched = items.filter((item) => typeof lesionMatchesFilter !== 'function' || lesionMatchesFilter(item, filter));
+    const matched = items.filter((item) => (typeof lesionMatchesFilter !== 'function' || lesionMatchesFilter(item, filter))
+        || String(item?.id || '') === String(selectedChartLesionId || ''));
     return typeof lesionsForOpenAttention === 'function' ? lesionsForOpenAttention(matched) : matched;
 }
 
@@ -1547,8 +1553,21 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
     </section>`;
 }
 
+function inspectorAwaitsResultPlan(lesion) {
+    if (!lesion) return false;
+    if (typeof lesionIsClinicallyFinalised === 'function' && lesionIsClinicallyFinalised(lesion)) return false;
+    const status = typeof lesionLifecycleStatus === 'function'
+        ? lesionLifecycleStatus(lesion)
+        : lesion.managementStatus;
+    const histo = typeof lesionHasSavedHistology === 'function'
+        ? lesionHasSavedHistology(lesion)
+        : !!String(lesion.histologyResult || '').trim();
+    return histo && (status === 'awaiting_plan' || !String(lesion.resultPlan || '').trim());
+}
+
 function inspectorCanSetResultPlan(lesion) {
     if (!lesion) return false;
+    if (typeof lesionIsClinicallyFinalised === 'function' && lesionIsClinicallyFinalised(lesion)) return false;
     if (typeof lesionReviewDispositionKind === 'function' && lesionReviewDispositionKind(lesion) === 'cancel_plan') return false;
     if (typeof lesionAllowsReviewDisposition === 'function' && lesionAllowsReviewDisposition(lesion)) return true;
     if (typeof isTopicalFollowUpLesion === 'function' && isTopicalFollowUpLesion(lesion)) return true;
@@ -1669,8 +1688,129 @@ function inspectorNotePlaceholder(lesion) {
     return 'e.g. Morning review — desk to phone after 10';
 }
 
+function renderInspectorAwaitingPlanFields(lesion) {
+    const discussed = Array.isArray(lesion?.topicalDiscussed) ? lesion.topicalDiscussed : [];
+    const punch = /punch/i.test(lesion?.biopsyType || '');
+    const closure = (typeof normalizeExcisionClosure === 'function' ? normalizeExcisionClosure(lesion) : '') || lesion?.excisionClosureType || 'Ellipse';
+    const mm = (id, value, placeholder) => `<div class="mm-field">
+        <input type="number" id="${id}" value="${escapeHtml(value || '')}" placeholder="${placeholder}" min="0" step="0.1" inputmode="decimal" class="insp-input">
+        <span class="mm-unit">mm</span>
+    </div>`;
+    return `<div id="inspAwaitingPlanFields">
+                <label class="insp-label" for="inspLesionPlan">Management plan</label>
+                <select id="inspLesionPlan" class="insp-select" onchange="handleInspectorPlanChange()">
+                    <option value="">Choose a plan</option>
+                    <option value="Monitor / Reassure (Benign)">Monitor / Reassure (Benign)</option>
+                    <option value="Punch / Shave Biopsy">Punch / Shave Biopsy</option>
+                    <option value="Formally Book Excision Procedure">Formally Book Excision Procedure</option>
+                    <option value="Topical / Field Treatment">Topical / Field Treatment</option>
+                    <option value="Refer / Specialist">Refer / Specialist</option>
+                    <option value="Declines treatment">Declines treatment</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+            <div id="inspPlanMonitorFields" class="insp-sub hidden">
+                <label class="insp-label" for="inspMonitorFollowUp">Follow-up</label>
+                <select id="inspMonitorFollowUp" class="insp-select">
+                    <option value="none">No scheduled follow-up</option>
+                    <option value="2 weeks">Review in 2 weeks</option>
+                    <option value="4 weeks">Review in 4 weeks</option>
+                    <option value="8 weeks">Review in 8 weeks</option>
+                    <option value="3 months">Review in 3 months</option>
+                    <option value="6 months">Review in 6 months</option>
+                </select>
+            </div>
+            <div id="inspPlanBiopsyFields" class="insp-sub hidden">
+                <p class="insp-label" style="margin:0">Biopsy technique</p>
+                <div class="insp-choice-row">
+                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Shave / Deep Saucerisation Biopsy"${punch ? '' : ' checked'} onchange="handleInspectorBiopsyTypeChange()"> Shave / deep saucerisation</label>
+                    <label class="insp-choice"><input type="radio" name="inspBiopsyType" value="Punch Biopsy"${punch ? ' checked' : ''} onchange="handleInspectorBiopsyTypeChange()"> Punch biopsy</label>
+                </div>
+                <div id="inspExamShaveMeasureFields" class="${punch ? 'hidden' : ''}">
+                    <div class="insp-grid" style="grid-template-columns:1fr 1fr 1fr">
+                        ${mm('inspExamLesionLength', lesion?.length, 'Length')}
+                        ${mm('inspExamLesionWidth', lesion?.width, 'Width')}
+                        ${mm('inspExamLesionMargin', lesion?.margin, 'Margin')}
+                    </div>
+                </div>
+                <div id="inspExamPunchMeasureFields" class="${punch ? '' : 'hidden'}">
+                    <label class="insp-label" for="inspExamPunchSize">Punch size</label>
+                    ${mm('inspExamPunchSize', lesion?.punchSize, 'e.g. 3')}
+                </div>
+            </div>
+            <div id="inspPlanExcisionFields" class="insp-sub is-excision hidden">
+                <div class="insp-grid">
+                    <div>
+                        <label class="insp-label" for="inspExcisionMargin">Planned surgical margin</label>
+                        ${mm('inspExcisionMargin', lesion?.excisionMarginMm || lesion?.excisionMargin, 'e.g. 4')}
+                    </div>
+                    <div>
+                        <label class="insp-label" for="inspExcisionReconstruction">Closure type</label>
+                        <select id="inspExcisionReconstruction" class="insp-select" onchange="handleInspectorClosureChange()">
+                            <option value="Ellipse"${inspectorOpt(closure, 'Ellipse')}>Simple ellipse</option>
+                            <option value="Secondary Intention"${inspectorOpt(closure, 'Secondary Intention')}>Secondary intention</option>
+                            <option value="Flap"${inspectorOpt(closure, 'Flap')}>Flap</option>
+                            <option value="Graft"${inspectorOpt(closure, 'Graft')}>Graft</option>
+                            <option value="Graft + Flap"${inspectorOpt(closure, 'Graft + Flap')}>Flap + Graft</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="inspConsultExcisionGraftWrap" class="hidden">
+                    <label class="insp-label" for="inspConsultExcisionGraftType">Graft type</label>
+                    <select id="inspConsultExcisionGraftType" class="insp-select">
+                        <option value="Full-Thickness Skin Graft (FTSG)">Full-thickness (FTSG)</option>
+                        <option value="Split-Skin Graft (SSG)">Split-skin (SSG)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="inspPlanTopicalFields" class="insp-sub is-topical hidden">
+                <p class="insp-hint">Tick the treatments you discussed.</p>
+                <div class="insp-choice-list">
+                    ${['cryotherapy|Cryotherapy', 'efudix|Efudix (5-fluorouracil)', 'efudix-calcipotriol|Efudix + Calcipotriol', 'aldara|Aldara (imiquimod)', 'pdt|Red Light PDT'].map((row) => {
+                        const [value, label] = row.split('|');
+                        return `<label class="insp-choice"><input type="checkbox" name="inspTopicalDiscussed" value="${value}"${discussed.includes(value) ? ' checked' : ''}> ${label}</label>`;
+                    }).join('')}
+                </div>
+                <p class="insp-label">Patient decision</p>
+                <div class="insp-choice-row">
+                    ${['cryotherapy|Cryotherapy', 'efudix|Efudix', 'efudix-calcipotriol|Efudix + Calcipotriol', 'aldara|Aldara', 'pdt|PDT', 'declined|Declined'].map((row) => {
+                        const [value, label] = row.split('|');
+                        return `<label class="insp-choice"><input type="radio" name="inspTopicalDecision" value="${value}"> ${label}</label>`;
+                    }).join('')}
+                </div>
+                <label class="insp-label" for="inspTopicalFollowUp">Follow-up</label>
+                <select id="inspTopicalFollowUp" class="insp-select">
+                    <option value="none">No scheduled follow-up</option>
+                    <option value="2 weeks">Review in 2 weeks</option>
+                    <option value="4 weeks">Review in 4 weeks</option>
+                    <option value="8 weeks">Review in 8 weeks</option>
+                    <option value="3 months">Review in 3 months</option>
+                    <option value="6 months">Review in 6 months</option>
+                </select>
+                <label class="insp-label" for="inspTopicalNotes">Notes</label>
+                <input type="text" id="inspTopicalNotes" class="insp-input" value="${escapeHtml(lesion?.topicalNotes || '')}">
+            </div>
+            <div id="inspPlanDeclineFields" class="insp-sub is-decline hidden">
+                ${typeof renderDeclinePlanFieldsHtml === 'function' ? renderDeclinePlanFieldsHtml('insp', lesion, false) : ''}
+            </div>
+            <div id="inspPlanOtherFields" class="insp-sub hidden">
+                <label class="insp-label" for="inspOtherPlanNote">Condition and plan</label>
+                <textarea id="inspOtherPlanNote" rows="3" class="insp-textarea">${escapeHtml(lesion?.otherPlanNote || '')}</textarea>
+                <label class="insp-label" for="inspOtherFollowUp">Review</label>
+                <select id="inspOtherFollowUp" class="insp-select">
+                    <option value="none">No scheduled review</option>
+                    <option value="2 weeks">Review in 2 weeks</option>
+                    <option value="4 weeks">Review in 4 weeks</option>
+                    <option value="8 weeks">Review in 8 weeks</option>
+                    <option value="3 months">Review in 3 months</option>
+                    <option value="6 months">Review in 6 months</option>
+                </select>
+            </div>`;
+}
+
 function renderInspectorPlanContactForm(lesion) {
     const showPlan = inspectorCanSetResultPlan(lesion);
+    const awaitsPlan = inspectorAwaitsResultPlan(lesion);
     const alreadyNfa = typeof lesionAlreadyClinicallyFinalised === 'function'
         ? lesionAlreadyClinicallyFinalised(lesion)
         : (lesion?.resultPlan === 'no_followup' || lesion?.managementStatus === 'no_followup');
@@ -1690,7 +1830,14 @@ function renderInspectorPlanContactForm(lesion) {
         : 'Confirming no further action clinically finalises this lesion. You can reopen it later if more treatment is needed.');
     const cardTitle = !showPlan ? 'Notes' : (reviewHeading === 'This review' ? 'This review' : 'Plan');
     const choiceHeading = reviewHeading === 'This review' ? '' : `<p class="insp-label">${reviewHeading}</p>`;
-    const planBlock = showPlan ? `<div>
+    const planBlock = showPlan ? (awaitsPlan ? `<div>
+                ${choiceHeading}
+                <div class="insp-choice-list">
+                    <label class="insp-choice"><input type="radio" name="inspHistologyNext" value="no_followup"${inspectorChecked(planVal, 'no_followup')} onchange="onInspectorManagePlanChange()"> ${nfaLabel}</label>
+                </div>
+                <p id="inspManageLesionNfaHint" class="insp-hint${planVal === 'no_followup' ? '' : ' hidden'}">${nfaHint}</p>
+                ${renderInspectorAwaitingPlanFields(lesion)}
+            </div>` : `<div>
                 ${choiceHeading}
                 <div class="insp-choice-list">
                     <label class="insp-choice"><input type="radio" name="inspHistologyNext" value="no_followup"${inspectorChecked(planVal, 'no_followup')} onchange="onInspectorManagePlanChange()"> ${nfaLabel}</label>
@@ -1712,7 +1859,7 @@ function renderInspectorPlanContactForm(lesion) {
                     <label class="insp-label" for="inspHistologyProposedPlanNote">Note</label>
                     <input type="text" id="inspHistologyProposedPlanNote" class="insp-input" value="${escapeHtml(lesion.proposedPlanNote || '')}" placeholder="e.g. Efudix forehead · discuss with patient">
                 </div>
-            </div>` : '';
+            </div>`) : '';
     const lesionId = escapeHtml(String(lesion.id || ''));
     const noteCard = `<section class="insp-card" id="inspLesionNotesCard">
         <div class="insp-card-head">Notes</div>
@@ -1871,6 +2018,16 @@ function syncInspectorFollowUpUi() {
     if (proposedWrap) proposedWrap.classList.toggle('hidden', plan !== 'further_management' && plan !== 'plan_excision');
     const nfaHint = document.getElementById('inspManageLesionNfaHint');
     if (nfaHint) nfaHint.classList.toggle('hidden', plan !== 'no_followup');
+    const awaitingFields = document.getElementById('inspAwaitingPlanFields');
+    if (awaitingFields) {
+        const hidePlan = plan === 'no_followup';
+        awaitingFields.classList.toggle('hidden', hidePlan);
+        ['inspPlanMonitorFields', 'inspPlanBiopsyFields', 'inspPlanExcisionFields', 'inspPlanTopicalFields', 'inspPlanDeclineFields', 'inspPlanOtherFields'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el && hidePlan) el.classList.add('hidden');
+        });
+        if (!hidePlan && typeof handleInspectorPlanChange === 'function') handleInspectorPlanChange();
+    }
 }
 
 function onInspectorManagePlanChange() {
@@ -2260,6 +2417,88 @@ async function submitInspectorLesionNote() {
     return save();
 }
 
+function readInspectorAssignedPlanFields(lesion) {
+    const plan = document.getElementById('inspLesionPlan')?.value || '';
+    if (!plan) {
+        showToast('Choose a plan.');
+        return null;
+    }
+    const fields = { plan };
+    if (typeof isPunchShaveBiopsyPlan === 'function' && isPunchShaveBiopsyPlan(plan)) {
+        let biopsyType = '';
+        document.getElementsByName('inspBiopsyType').forEach((radio) => { if (radio.checked) biopsyType = radio.value; });
+        fields.biopsyType = biopsyType;
+        fields.type = /punch/i.test(biopsyType) ? 'punch' : 'shave';
+        if (/punch/i.test(biopsyType)) fields.punchSize = document.getElementById('inspExamPunchSize')?.value.trim() || '';
+        else {
+            fields.length = document.getElementById('inspExamLesionLength')?.value.trim() || '';
+            fields.width = document.getElementById('inspExamLesionWidth')?.value.trim() || '';
+            fields.margin = document.getElementById('inspExamLesionMargin')?.value.trim() || '';
+        }
+    } else if (typeof isExcisionBookingPlan === 'function' && isExcisionBookingPlan(plan)) {
+        const margin = document.getElementById('inspExcisionMargin')?.value.trim() || '';
+        fields.type = 'excision';
+        fields.excisionMargin = margin;
+        fields.excisionMarginMm = margin;
+        fields.excisionClosureType = document.getElementById('inspExcisionReconstruction')?.value || 'Ellipse';
+        fields.excisionReconstruction = typeof closureToReconstruction === 'function'
+            ? closureToReconstruction(fields.excisionClosureType)
+            : fields.excisionClosureType;
+        fields.graftType = document.getElementById('inspConsultExcisionGraftType')?.value || '';
+        fields.billingGraftType = fields.graftType;
+    } else if (typeof isTopicalPlan === 'function' && isTopicalPlan(plan)) {
+        const topical = readInspectorTopicalFields(lesion);
+        if (!topical.topicalDiscussed.length) {
+            showToast('Select at least one treatment that was discussed.');
+            return null;
+        }
+        if (!topical.topicalDecision) {
+            showToast('Record the patient decision, or mark treatment as declined.');
+            return null;
+        }
+        Object.assign(fields, topical, { type: 'topical' });
+    } else if (typeof isMonitorLesionPlan === 'function' ? isMonitorLesionPlan(plan) : /Monitor/i.test(plan)) {
+        fields.type = 'none';
+        fields.monitorFollowUp = document.getElementById('inspMonitorFollowUp')?.value || 'none';
+    } else if (typeof isDeclineTreatmentPlan === 'function' && isDeclineTreatmentPlan(plan)) {
+        const decline = typeof readDeclineFieldsFromForm === 'function' ? readDeclineFieldsFromForm('insp') : {};
+        const declineError = typeof validateDeclineFields === 'function' ? validateDeclineFields(decline) : '';
+        if (declineError) {
+            showToast(declineError);
+            return null;
+        }
+        Object.assign(fields, decline, { type: 'none' });
+    } else if (typeof isOtherClinicalPlan === 'function' && isOtherClinicalPlan(plan)) {
+        const note = typeof readOtherPlanNote === 'function' ? readOtherPlanNote('insp') : (document.getElementById('inspOtherPlanNote')?.value.trim() || '');
+        const otherError = typeof otherPlanNoteError === 'function' ? otherPlanNoteError(note) : '';
+        if (otherError) {
+            showToast(otherError);
+            return null;
+        }
+        fields.type = 'none';
+        fields.otherPlanNote = note;
+        fields.otherFollowUp = document.getElementById('inspOtherFollowUp')?.value || 'none';
+    } else {
+        fields.type = 'none';
+    }
+    return fields;
+}
+
+function paintSavedResultPlan(lesion, plan) {
+    const card = document.getElementById('inspPlanContactCard');
+    if (card) {
+        card.outerHTML = `<section class="insp-card" id="inspPlanContactCard" data-saved-result-plan="1">
+            <div class="insp-card-head">Plan</div>
+            <div class="insp-card-body">
+                <p class="insp-hint">${escapeHtml(plan || lesion?.currentPlan || 'Plan saved')}</p>
+            </div>
+        </section>`;
+    }
+    const further = document.getElementById('inspFurtherActionCard');
+    const active = typeof isActiveManagementStatus === 'function' && isActiveManagementStatus(lesion?.managementStatus);
+    if (further && !active) further.remove();
+}
+
 async function submitInspectorManageLesion() {
     manageLesionUiSource = 'inspector';
     const id = document.getElementById('inspManageLesionId')?.value;
@@ -2303,7 +2542,14 @@ async function submitInspectorManageLesion() {
         else if (typeof openHistologyModal === 'function') openHistologyModal(id);
         return false;
     }
-    if (next !== 'no_followup' && next !== 'further_management' && next !== 'plan_excision') {
+    const chosenPlan = document.getElementById('inspLesionPlan')?.value || '';
+    const awaitingResultPlan = typeof inspectorAwaitsResultPlan === 'function' && inspectorAwaitsResultPlan(lesion);
+    if (awaitingResultPlan && next !== 'no_followup') {
+        if (!chosenPlan) {
+            showToast('Choose a plan.');
+            return false;
+        }
+    } else if (next !== 'no_followup' && next !== 'further_management' && next !== 'plan_excision') {
         showToast('Choose a plan.');
         return false;
     }
@@ -2316,6 +2562,22 @@ async function submitInspectorManageLesion() {
     };
     const save = async ({ progress }) => {
         if (progress) progress('Saving lesion…', 0.25);
+        if (awaitingResultPlan && next !== 'no_followup') {
+            if (typeof assignResultTreatment !== 'function') return false;
+            const fields = readInspectorAssignedPlanFields(lesion);
+            if (!fields) return false;
+            const saved = await assignResultTreatment(id, fields);
+            if (!saved?.ok) {
+                showToast('Could not save that plan.');
+                return false;
+            }
+            showToast('Plan saved.');
+            if (typeof markVisitReviewAndRefreshOutput === 'function') markVisitReviewAndRefreshOutput(id);
+            paintSavedResultPlan(saved.lesion || lesion, fields.plan);
+            if (typeof renderChartLesionTree === 'function') renderChartLesionTree();
+            if (typeof renderManagedLesions === 'function') renderManagedLesions();
+            return true;
+        }
         if (next === 'no_followup' || (next === 'further_management' && (hasExistingResult || reviewDisposition))) {
             if (typeof recordHistologyOutcome !== 'function') return false;
             if (typeof upsertManagedLesionMemory === 'function') upsertManagedLesionMemory(lesion);
@@ -2343,7 +2605,7 @@ async function submitInspectorManageLesion() {
                         : 'Lesion clinically finalised. No further action.');
             }
             showToast(message);
-            if (saved?.openChildId) selectedChartLesionId = String(saved.openChildId);
+            if (saved?.openChildId && next !== 'no_followup' && !awaitingResultPlan) selectedChartLesionId = String(saved.openChildId);
             if (typeof markVisitReviewAndRefreshOutput === 'function') {
                 markVisitReviewAndRefreshOutput(id);
                 if (saved?.openChildId) markVisitReviewAndRefreshOutput(saved.openChildId);
@@ -2914,6 +3176,9 @@ function renderChartLesionInspector(options) {
     manageLesionPrevPlan = document.querySelector('input[name="inspHistologyNext"]:checked')?.value || '';
     manageLesionNfaConfirmed = manageLesionPrevPlan === 'no_followup';
     syncInspectorFollowUpUi();
+    if (document.getElementById('inspAwaitingPlanFields') && typeof handleInspectorPlanChange === 'function') {
+        handleInspectorPlanChange();
+    }
     bindInspectorHistologyEntry(lesion);
 }
 

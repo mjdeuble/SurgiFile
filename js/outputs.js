@@ -1184,7 +1184,7 @@ function isRecentHistologyForNote(lesion) {
         if (isSameLocalDay(lesion.histologyAt) || isSameLocalDay(lesion.resultAdvisedAt)) return true;
     }
     const status = typeof lesionLifecycleStatus === 'function' ? lesionLifecycleStatus(lesion) : lesion.managementStatus;
-    return status === 'needs_contact' || status === 'appointment_requested';
+    return status === 'awaiting_plan' || status === 'needs_contact' || status === 'appointment_requested';
 }
 
 function generateResultIemrNote(lesion, draft) {

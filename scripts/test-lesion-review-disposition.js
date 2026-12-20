@@ -172,9 +172,12 @@ const signed = {
     ...punch,
     id: 'S1',
     histologyResult: 'BCC, margins clear',
-    managementStatus: 'needs_contact'
+    managementStatus: 'awaiting_plan'
 };
 eq(vault.lesionReviewDispositionKind(signed), 'result', 'saved histology is a result sign-off');
+eq(vault.statusAfterSavedHistology(signed), 'awaiting_plan', 'a saved result with no plan stays awaiting plan');
+eq(vault.isRequiresManagementStatus('awaiting_plan'), true, 'awaiting plan stays in requires management');
+eq(vault.isActiveManagementStatus('awaiting_plan'), true, 'awaiting plan stays on open lesions');
 eq(vault.lesionReviewDispositionCopy(signed).heading, 'Clinical plan', 'histology sign-off stays Clinical plan');
 eq(/lost/i.test(vault.lesionReviewDispositionCopy(punch).hint + vault.lesionReviewDispositionCopy(punch).confirmBody), false, 'close without result does not say the specimen was lost');
 eq(/booked/i.test(vault.lesionReviewDispositionCopy(planned).hint + vault.lesionReviewDispositionCopy(planned).confirmBody), false, 'cancel plan does not say the procedure was booked');

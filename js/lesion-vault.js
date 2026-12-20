@@ -10,6 +10,7 @@ const LESION_STATUSES = {
     planned_procedure: 'Planned Procedure',
     current_case: 'Current Case',
     awaiting_histology: 'Awaiting Results',
+    awaiting_plan: 'Awaiting plan',
     needs_contact: 'Needs Contact',
     appointment_requested: 'Appointment Requested',
     topical_followup: 'Topical Follow-up',
@@ -23,15 +24,17 @@ const ACTIVE_MANAGEMENT_STATUSES = [
     'planned_procedure',
     'current_case',
     'awaiting_histology',
+    'awaiting_plan',
     'needs_contact',
     'appointment_requested',
     'topical_followup'
 ];
 
-const POST_RESULT_FOLLOWUP_STATUSES = ['awaiting_histology', 'needs_contact', 'appointment_requested'];
+const POST_RESULT_FOLLOWUP_STATUSES = ['awaiting_histology', 'awaiting_plan', 'needs_contact', 'appointment_requested'];
 
 const REQUIRES_MANAGEMENT_STATUSES = [
     'awaiting_assessment',
+    'awaiting_plan',
     'needs_contact',
     'appointment_requested'
 ];
@@ -197,6 +200,7 @@ function planRecordIdentityUpgrade(lesions, charts, options) {
         }
         const statusWords = {
             awaiting_histology: 'Awaiting results',
+            awaiting_plan: 'Awaiting plan',
             needs_contact: 'Needs contact',
             planned_procedure: 'Planned procedure',
             no_followup: 'No follow-up',
@@ -430,6 +434,10 @@ function statusAfterSavedHistology(lesion) {
     const stored = canonicalLesionStatus(lesion?.managementStatus);
     if (stored === 'no_followup') return 'no_followup';
     if (stored === 'appointment_requested') return 'appointment_requested';
+    if (stored === 'needs_contact' && (String(lesion?.resultPlan || '').trim() || lesion?.contactState === 'not_reached')) {
+        return 'needs_contact';
+    }
+    if (lesionHasSavedHistology(lesion) && !String(lesion?.resultPlan || '').trim()) return 'awaiting_plan';
     return 'needs_contact';
 }
 
@@ -438,6 +446,7 @@ function planLineAfterSavedHistology(lesion, status) {
         ? 'advised_now'
         : (lesion?.contactState || 'mark_for_contact');
     const extras = { fileNoCall: lesion?.contactState === 'file_no_call' };
+    if (status === 'awaiting_plan') return 'Awaiting plan';
     if (status === 'no_followup') {
         if (typeof lesionCanCloseNoFollowup === 'function' && !lesionCanCloseNoFollowup(lesion)) {
             return 'No follow-up — billing pending';
@@ -461,8 +470,16 @@ function repairLesionAwaitingAfterResult(lesion) {
             lesion.managementStatus = next;
             changed = true;
         }
+    } else if (stored === 'needs_contact'
+        && !String(lesion.resultPlan || '').trim()
+        && lesion.contactState !== 'not_reached'
+        && lesion.contactState !== 'appointment_requested') {
+        lesion.managementStatus = 'awaiting_plan';
+        changed = true;
     }
-    if (!String(lesion.currentPlan || '').trim() || /awaiting histology/i.test(lesion.currentPlan)) {
+    if (!String(lesion.currentPlan || '').trim()
+        || /awaiting histology/i.test(lesion.currentPlan)
+        || (canonicalLesionStatus(lesion.managementStatus) === 'awaiting_plan' && /set the plan|plan not set/i.test(lesion.currentPlan))) {
         lesion.currentPlan = planLineAfterSavedHistology(lesion, canonicalLesionStatus(lesion.managementStatus));
         changed = true;
     }
@@ -1645,6 +1662,7 @@ function buildManagementChildFromPrior(prior, extras) {
     const patient = typeof sessionPatientSnapshot === 'function' ? sessionPatientSnapshot() : {};
     const proposedPlan = String(extras.proposedPlan || '').trim();
     const proposedPlanNote = String(extras.proposedPlanNote || '').trim();
+    const assignedPlan = String(extras.plan || '').trim();
     const contact = extras.contact || 'mark_for_contact';
     let managementStatus = 'needs_contact';
     if (contact === 'appointment_requested') managementStatus = 'appointment_requested';
@@ -1660,8 +1678,8 @@ function buildManagementChildFromPrior(prior, extras) {
         impression: extras.impression || prior.histologyDiagnosis || prior.impression || '',
         macroscopic: prior.macroscopic || 'Unspecified',
         dermoscopy: prior.dermoscopy || 'Unspecified',
-        type: proposedPlan === 'topical' ? 'topical' : 'none',
-        plan: '',
+        type: extras.type || (proposedPlan === 'topical' || (typeof isTopicalPlan === 'function' && isTopicalPlan(assignedPlan)) ? 'topical' : 'none'),
+        plan: assignedPlan,
         managementStatus,
         consentStatus: '',
         consentedAt: '',
@@ -1681,7 +1699,7 @@ function buildManagementChildFromPrior(prior, extras) {
         history: [],
         proposedPlan,
         proposedPlanNote,
-        currentPlan: extras.currentPlan || formatProposedManagementPlan({ proposedPlan, proposedPlanNote }),
+        currentPlan: extras.currentPlan || (assignedPlan ? '' : formatProposedManagementPlan({ proposedPlan, proposedPlanNote })),
         contactState: contact === 'advised_now' ? 'advised_now' : (contact === 'not_reached' ? 'not_reached' : (contact === 'appointment_requested' ? 'appointment_requested' : 'mark_for_contact')),
         resultAdvisedAt: (contact === 'advised_now' || extras.advised) ? (extras.resultAdvisedAt || now) : '',
         contactUrgent: !!extras.contactUrgent,
@@ -1693,6 +1711,21 @@ function buildManagementChildFromPrior(prior, extras) {
         phone: extras.phone || prior.phone || patient.patientPhone || ''
     };
     copySpotIdentityFromPrior(child, prior);
+    if (assignedPlan) {
+        const planFields = [
+            'biopsyType', 'length', 'width', 'margin', 'punchSize',
+            'excisionMargin', 'excisionMarginMm', 'excisionReconstruction', 'excisionClosureType',
+            'graftType', 'billingGraftType', 'billingReconstruction',
+            'monitorFollowUp', 'topicalDiscussed', 'topicalDecision', 'topicalNotes', 'topicalFollowUp',
+            'declineKind', 'declineReview', 'declinePerson', 'otherPlanNote', 'otherFollowUp'
+        ];
+        planFields.forEach((key) => {
+            if (extras[key] !== undefined) child[key] = extras[key];
+        });
+        if (typeof deriveLesionType === 'function') child.type = deriveLesionType(child);
+        if (typeof deriveLesionStatusFromPlan === 'function') child.managementStatus = deriveLesionStatusFromPlan(child);
+        if (!child.currentPlan) child.currentPlan = defaultPlanLine(child);
+    }
     if (typeof applyInferredBillingLesionType === 'function') {
         applyInferredBillingLesionType(child);
     }
@@ -1809,6 +1842,49 @@ async function spawnFurtherManagementChild(prior, extras) {
     }
 }
 
+async function assignResultTreatment(id, fields) {
+    const lesion = managedLesions.find((item) => String(item.id) === String(id));
+    if (!lesion) return { ok: false, reason: 'missing' };
+    fields = fields || {};
+    const plan = String(fields.plan || '').trim();
+    if (!plan || plan === 'Awaiting Assessment') return { ok: false, reason: 'plan' };
+    if (!lesionHasSavedHistology(lesion)) return { ok: false, reason: 'result' };
+    lesion.resultPlan = 'further_management';
+    lesion.currentPlan = plan;
+    const child = await spawnFurtherManagementChild(lesion, {
+        contact: lesion.contactState || 'mark_for_contact',
+        contactUrgent: !!lesion.contactUrgent,
+        plan,
+        proposedPlan: '',
+        proposedPlanNote: '',
+        type: fields.type,
+        biopsyType: fields.biopsyType,
+        length: fields.length,
+        width: fields.width,
+        margin: fields.margin,
+        punchSize: fields.punchSize,
+        excisionMargin: fields.excisionMargin,
+        excisionMarginMm: fields.excisionMarginMm,
+        excisionReconstruction: fields.excisionReconstruction,
+        excisionClosureType: fields.excisionClosureType,
+        graftType: fields.graftType,
+        billingGraftType: fields.billingGraftType,
+        billingReconstruction: fields.billingReconstruction,
+        monitorFollowUp: fields.monitorFollowUp,
+        topicalDiscussed: fields.topicalDiscussed,
+        topicalDecision: fields.topicalDecision,
+        topicalNotes: fields.topicalNotes,
+        topicalFollowUp: fields.topicalFollowUp,
+        declineKind: fields.declineKind,
+        declineReview: fields.declineReview,
+        otherPlanNote: fields.otherPlanNote,
+        otherFollowUp: fields.otherFollowUp,
+        currentPlan: fields.currentPlan || ''
+    });
+    const savedPrior = managedLesions.find((item) => String(item.id) === String(id)) || lesion;
+    return { ok: !!child, lesion: savedPrior, child, openChildId: child?.id || '' };
+}
+
 function consentRank(status) {
     if (status === 'written') return 2;
     if (status === 'verbal') return 1;
@@ -1897,6 +1973,7 @@ function defaultPlanLine(lesion) {
         }
         return 'Awaiting histology';
     }
+    if (status === 'awaiting_plan') return 'Awaiting plan';
     if (status === 'needs_contact') {
         return resultContactPlanLine(lesion?.resultPlan || '', lesion?.contactState === 'file_no_call'
             ? 'advised_now'
@@ -2031,7 +2108,9 @@ function applyContactOutcomeToLesion(lesion, outcome) {
     }
     if (value === 'no answer' || value === 'voicemail' || value === 'declined') {
         const status = lesionLifecycleStatus(lesion);
-        if (status === 'needs_contact' || status === 'appointment_requested' || lesionHasSavedHistology(lesion)) {
+        if (status === 'awaiting_plan') {
+            lesion.contactState = 'not_reached';
+        } else if (status === 'needs_contact' || status === 'appointment_requested' || lesionHasSavedHistology(lesion)) {
             lesion.managementStatus = 'needs_contact';
             lesion.contactState = 'not_reached';
         }
@@ -2042,6 +2121,11 @@ function lesionIemrCommsLine(lesion) {
     const status = typeof lesionLifecycleStatus === 'function' ? lesionLifecycleStatus(lesion) : canonicalLesionStatus(lesion?.managementStatus);
     if (status === 'appointment_requested') {
         return 'Result reviewed. Appointment requested to discuss.';
+    }
+    if (status === 'awaiting_plan') {
+        return lesion?.contactUrgent
+            ? 'Result recorded. Awaiting plan. Urgent contact.'
+            : 'Result recorded. Awaiting plan.';
     }
     if (status === 'needs_contact') {
         if (!String(lesion?.resultPlan || '').trim()) {
@@ -3722,7 +3806,7 @@ async function persistSessionLesionToVault(sessionLesion, options) {
     if (completed) {
         const existingStatus = canonicalLesionStatus(existing.managementStatus);
         const sessionStatus = canonicalLesionStatus(sessionLesion.managementStatus);
-        if (existingStatus === 'needs_contact' || existingStatus === 'appointment_requested' || existingStatus === 'no_followup') {
+        if (existingStatus === 'awaiting_plan' || existingStatus === 'needs_contact' || existingStatus === 'appointment_requested' || existingStatus === 'no_followup') {
             managementStatus = existingStatus;
         } else if (lesionHasSavedHistology(existing) || lesionHasSavedHistology(merged)) {
             managementStatus = statusAfterSavedHistology({
@@ -4036,9 +4120,8 @@ async function recordHistologyOutcome(id, resultText, nextAction, billingType, e
     if (extras.resultOnly) {
         if (lesionHasSavedHistology(lesion) && (priorStatus === 'awaiting_histology'
             || canonicalLesionStatus(lesion.managementStatus) === 'awaiting_histology')) {
-            lesion.managementStatus = 'needs_contact';
-            if (!lesion.contactState) lesion.contactState = 'mark_for_contact';
-            lesion.currentPlan = 'Result recorded — set the plan.';
+            lesion.managementStatus = 'awaiting_plan';
+            lesion.currentPlan = 'Awaiting plan';
         }
         const accession = typeof formatHistologyAccession === 'function' ? formatHistologyAccession(lesion, 'own') : '';
         appendLesionTimeline(lesion, {
@@ -4683,7 +4766,10 @@ if (typeof module !== 'undefined' && module.exports) {
         lesionLifecycleStatus,
         spawnFurtherManagementChild,
         recordHistologyOutcome,
+        assignResultTreatment,
         saveHistologyLesionAndBill,
+        statusAfterSavedHistology,
+        isRequiresManagementStatus,
         applyHistologyCaseToSiblings,
         clearSavedHistologyResult,
         applyAdviceFromContact,
