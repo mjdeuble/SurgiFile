@@ -1506,7 +1506,7 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
                     <div>
                         <label class="insp-label" for="inspPriorHistologyDiagnosis">Confirmed diagnosis</label>
                         <div class="dx-typeahead">
-                            <input type="text" id="inspPriorHistologyDiagnosis" class="insp-input" value="${escapeHtml(lesion.priorHistologyDiagnosis || '')}" placeholder="e.g. basal cell carcinoma"${disabled} autocomplete="off">
+                            <input type="text" id="inspPriorHistologyDiagnosis" class="insp-input" value="${escapeHtml(lesion.priorHistologyDiagnosis || '')}" placeholder="e.g. BCC"${disabled} autocomplete="off">
                             <div class="dx-suggest hidden" role="listbox"></div>
                         </div>
                     </div>
@@ -1629,7 +1629,7 @@ function renderInspectorHistologyEntryForm(lesion) {
             <div>
                 <label class="insp-label" for="inspHistologyDiagnosis">Diagnosis</label>
                 <div class="dx-typeahead">
-                    <input type="text" id="inspHistologyDiagnosis" class="insp-input" placeholder="Start typing, e.g. infiltrative or basal cell carcinoma" autocomplete="off" oninput="if (typeof syncHistologyBillingTypeFromResult === 'function') syncHistologyBillingTypeFromResult()">
+                    <input type="text" id="inspHistologyDiagnosis" class="insp-input" placeholder="Start typing, e.g. infiltrative or BCC" autocomplete="off" oninput="if (typeof syncHistologyBillingTypeFromResult === 'function') syncHistologyBillingTypeFromResult()">
                     <div class="dx-suggest hidden" role="listbox"></div>
                 </div>
             </div>

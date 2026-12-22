@@ -2909,6 +2909,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
         }
         .dermoscopy-editor { display: flex; flex-direction: column; gap: 0.45rem; }
         .dermoscopy-cascade { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+        .dermoscopy-checks { display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem; }
+        .dermoscopy-check { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 12px; color: #1e293b; }
         .dermoscopy-step { display: flex; flex-direction: column; gap: 0.15rem; }
         .dermoscopy-step span { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #475569; }
         .dermoscopy-map { font-size: 11px; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.4rem 0.5rem; }

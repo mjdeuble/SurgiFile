@@ -56,13 +56,14 @@ vm.runInContext(read('js/state.js'), context);
 vm.runInContext(read('js/diagnosis-catalogue.js'), context);
 
 const labels = vm.runInContext('DIAGNOSIS_CATALOGUE.map((entry) => entry.label)', context);
-eq(labels.includes('BCC'), false, 'BCC is not a diagnosis label');
+eq(labels.includes('BCC'), true, 'BCC is a diagnosis label');
 eq(labels.includes('?BCC'), false, '?BCC is not a diagnosis label');
-eq(labels.some((label) => /^BCC\b/.test(label)), false, 'no diagnosis label starts with BCC');
-eq(vm.runInContext("findDiagnosisEntry('BCC').label", context), 'Basal cell carcinoma', 'typed BCC resolves to basal cell carcinoma');
-eq(vm.runInContext("findDiagnosisEntry('basal cell carcinoma').label", context), 'Basal cell carcinoma', 'basal cell carcinoma remains selectable');
-eq(vm.runInContext("findDiagnosisEntry('nodular bcc').label", context), 'Basal cell carcinoma, nodular', 'nodular subtype keeps the full term');
-eq(vm.runInContext("formatDiagnosisDisplay('BCC')", context), 'Basal cell carcinoma', 'stored BCC displays as basal cell carcinoma');
+eq(labels.includes('?Basal cell carcinoma'), false, '?Basal cell carcinoma is not a diagnosis label');
+eq(vm.runInContext("DIAGNOSIS_CATALOGUE.some((entry) => entry.code === '?BCC')", context), false, '?BCC is not a catalogue code');
+eq(vm.runInContext("findDiagnosisEntry('BCC').label", context), 'BCC', 'typed BCC resolves to BCC');
+eq(vm.runInContext("findDiagnosisEntry('basal cell carcinoma').label", context), 'BCC', 'basal cell carcinoma still finds BCC');
+eq(vm.runInContext("findDiagnosisEntry('nodular').label", context), 'BCC, nodular', 'nodular subtype stays BCC, nodular');
+eq(vm.runInContext("formatDiagnosisDisplay('BCC')", context), 'BCC (Basal cell carcinoma)', 'stored BCC displays with the full name');
 
 const benign = [
     'Freckle', 'Lentigo simplex', 'Café-au-lait macule', 'Halo naevus', 'Naevus spilus',
@@ -79,25 +80,57 @@ eq(vm.runInContext("searchDiagnoses('venous lake')[0].label", context), 'Venous 
 eq(vm.runInContext("searchDiagnoses('milium')[0].label", context), 'Milium', 'milium is searchable');
 
 const dermoscopy = require('../js/dermoscopy.js');
-const required = [
-    'arborising', 'comma', 'hairpin', 'glomerular', 'crown', 'strawberry', 'leaf-like',
-    'spoke-wheel', 'blue-gray ovoid nests', 'milia-like cysts', 'comedo-like openings',
-    'pigment network', 'negative pigment network', 'starburst', 'blue-white veil',
-    'pepper-like granules', 'chrysalis'
-];
-required.forEach((term) => {
+eq(dermoscopy.DERMOSCOPY_ELEMENTS.map((item) => item.label).join(','), 'Lines,Pseudopods,Circles,Clods,Dots,Structureless,Vessels', 'step 1 lists the seven primary elements');
+eq(dermoscopy.DERMOSCOPY_LINE_SUBTYPES.join(','), 'Reticular,Branched,Parallel,Radial,Curved,Angulated', 'lines subtypes match the specification');
+eq(dermoscopy.DERMOSCOPY_VESSEL_MORPH.join(','), 'Dots,Clods,Linear', 'vessel morphology matches the specification');
+eq(dermoscopy.DERMOSCOPY_LINEAR_TYPES.join(','), 'Straight,Looped,Curved,Serpentine,Helical,Coiled', 'linear vessel types match the specification');
+eq(dermoscopy.DERMOSCOPY_VESSEL_ARRANGEMENTS.join(','), 'Random,Clustered,Serpiginous,Linear,Centered,Radial,Reticular,Branched', 'vessel arrangements match the specification');
+eq(dermoscopy.DERMOSCOPY_COLOURS.join(','), 'Black,Dark Brown,Light Brown,Gray,Blue,Red,Purple,Orange,Yellow,White,Skin-colored', 'colours match the specification');
+eq(dermoscopy.DERMOSCOPY_DISTRIBUTIONS.join(','), 'Symmetrical,Asymmetrical,Focal,Multifocal,Diffuse,Peripheral,Central', 'distribution matches the specification');
+
+const mappings = {
+    'Arborising vessels': 'Vessels: Linear, serpentine, branched (red)',
+    'Comma vessels': 'Vessels: Linear, curved (red)',
+    'Hairpin vessels': 'Vessels: Linear, looped (red)',
+    'Glomerular vessels': 'Vessels: Linear, coiled, clustered (red)',
+    'Crown vessels': 'Vessels: Linear, curved, radial (peripheral)',
+    'Strawberry pattern': 'Structureless (red) interrupted by follicular openings / white circles',
+    'Leaf-like areas': 'Lines: Radial, connected to a common base (brown/gray)',
+    'Spoke-wheel areas': 'Lines: Radial, converging to a central dot/clod (brown/gray)',
+    'Blue-gray ovoid nests': 'Clods: Large, well-circumscribed (blue or gray)',
+    'Milia-like cysts': 'Clods: Small, round (white or yellow)',
+    'Comedo-like openings': 'Clods: Well-circumscribed (yellow, orange, or brown)',
+    'Pigment network': 'Lines: Reticular (brown)',
+    'Negative pigment network': 'Lines: Reticular (white/hypopigmented) surrounding brown clods',
+    'Starburst pattern': 'Lines: Radial OR Pseudopods, circumferential (peripheral)',
+    'Blue-white veil': 'Structureless (blue) overlying clinically raised area',
+    'Pepper-like granules': 'Dots: Multiple, clustered (gray)',
+    'Chrysalis / Shiny white streaks': 'Lines: Short, straight, orthogonal/perpendicular (white, polarized)'
+};
+Object.keys(mappings).forEach((term) => {
     const hit = dermoscopy.findDermoscopyMetaphor(term);
-    eq(!!hit && hit.term === term, true, term + ' maps onto the cascade');
-    eq(!!hit && !!hit.element && !!hit.descriptive, true, term + ' has an element and descriptive mapping');
+    eq(!!hit && hit.term === term, true, term + ' is searchable');
+    eq(hit && hit.mapping, mappings[term], term + ' keeps the specified mapping');
 });
-eq(dermoscopy.findDermoscopyMetaphor('arborising').element, 'vessels', 'arborising maps to vessels');
-eq(dermoscopy.findDermoscopyMetaphor('arborising').subtype, 'branched', 'arborising maps to branched vessels');
-eq(dermoscopy.findDermoscopyMetaphor('pigment network').subtype, 'reticular', 'pigment network maps to reticular lines');
-eq(dermoscopy.findDermoscopyMetaphor('chrysalis').descriptive, 'Lines, white, perpendicular', 'chrysalis maps to perpendicular white lines');
-eq(dermoscopy.DERMOSCOPY_ELEMENTS.map((item) => item.id).join(','), 'lines,pseudopods,circles,clods,dots,structureless,vessels', 'cascade starts with the seven primary elements');
+const arborising = dermoscopy.findDermoscopyMetaphor('arborising vessels');
+eq(arborising.elements.join(','), 'vessels', 'arborising auto-selects vessels');
+eq(arborising.vesselMorph.join(','), 'Linear', 'arborising auto-selects linear vessels');
+eq(arborising.linearTypes.join(','), 'Serpentine', 'arborising auto-selects serpentine');
+eq(arborising.vesselArrangements.join(','), 'Branched', 'arborising auto-selects branched arrangement');
+eq(arborising.colours.join(','), 'Red', 'arborising auto-selects red');
+eq(dermoscopy.findDermoscopyMetaphor('milia-like cysts').elements.join(','), 'clods', 'milia-like cysts auto-select clods');
+eq(dermoscopy.findDermoscopyMetaphor('chrysalis').colours.join(','), 'White', 'chrysalis auto-selects white');
+const draft = dermoscopy.emptyDermoscopyDraft();
+dermoscopy.applyMetaphorToDraft({ draft }, arborising);
 has(dermoscopy.composeDermoscopyFinding({
-    element: 'vessels', subtype: 'branched', colour: 'red', metaphor: 'arborising'
-}), 'Vessels, branched, colour red (arborising)', 'a finding records element, subtype, colour, and metaphor');
+    elements: ['vessels'],
+    vesselMorph: ['Linear'],
+    linearTypes: ['Serpentine'],
+    vesselArrangements: ['Branched'],
+    colours: ['Red'],
+    metaphor: 'Arborising vessels',
+    mapping: mappings['Arborising vessels']
+}), 'Vessels; Vessels: Linear; Serpentine; Arrangement: Branched; Colour: Red (Arborising vessels)', 'a finding records the cascade and the metaphor');
 
 const index = read('index.html');
 has(index, 'js/dermoscopy.js', 'the dermoscopy script is on the chart page');
