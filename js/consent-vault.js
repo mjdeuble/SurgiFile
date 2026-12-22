@@ -294,14 +294,8 @@ function printSavedConsentDoc(id) {
         showToast('No consent content was saved.');
         return;
     }
-    const printWin = window.open('', '_blank', 'width=850,height=950');
-    if (printWin) {
-        printWin.document.open();
-        printWin.document.write(html);
-        printWin.document.close();
-        return;
-    }
-    showToast('Unable to open print window. Please check popup permissions.');
+    if (typeof printHtmlInPage === 'function' && printHtmlInPage(html)) return;
+    showToast('Could not open the print dialog.');
 }
 
 function printSavedConsentDocFromModal() {

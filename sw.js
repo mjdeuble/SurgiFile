@@ -1,4 +1,4 @@
-const CACHE_VERSION = '241';
+const CACHE_VERSION = '242';
 const CACHE_NAME = 'dermrecord-v' + CACHE_VERSION;
 const CACHE_QUERY = '?v=' + CACHE_VERSION;
 
@@ -19,6 +19,7 @@ const APP_SHELL = [
     './js/chads-vasc.js' + CACHE_QUERY,
     './js/billing.js' + CACHE_QUERY,
     './js/location-catalogue.js' + CACHE_QUERY,
+    './js/dermoscopy.js' + CACHE_QUERY,
     './js/margin-guide.js' + CACHE_QUERY,
     './js/skin-check.js' + CACHE_QUERY,
     './js/consent.js' + CACHE_QUERY,

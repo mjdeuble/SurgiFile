@@ -100,7 +100,7 @@ has(index, 'printPatientEducation(\'depth\')', 'the chart prints the depth chart
 has(index, 'printPatientEducation(\'field\')', 'the chart prints the field sheet');
 has(index, 'printPatientEducation(\'efudix\')', 'the chart prints the Efudix handout');
 has(index, 'printPatientEducation(\'efudix-calcipotriol\')', 'the chart prints the combination handout');
-has(index, 'js/patient-education.js?v=241', 'the education script is on the chart page');
+has(index, 'js/patient-education.js?v=242', 'the education script is on the chart page');
 
 const efudix = patientEducationHtml('efudix', identity);
 has(efudix, 'fluorouracil 5%', 'the Efudix sheet names the cream');
@@ -136,7 +136,7 @@ const aftercare = fs.readFileSync(path.join(__dirname, '..', 'js', 'aftercare.js
 has(aftercare, 'patientEducationAdviceSections', 'patient advice includes the matching topical handout');
 
 const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-has(sw, "const CACHE_VERSION = '241'", 'the cache version includes this sheet');
+has(sw, "const CACHE_VERSION = '242'", 'the cache version includes this sheet');
 has(sw, 'patient-education.js', 'the service worker caches the education script');
 
 if (failed) {

@@ -26,6 +26,7 @@ const MBS_LOCATION_SITES = [
     { id: 'calf', region: 2, label: 'Calf', aliases: ['gastroc'], re: /\b(calf|calves)\b/i },
     { id: 'ankle', region: 2, label: 'Ankle', aliases: ['malleolus'], re: /\b(ankles?|malleolus|malleolar)\b/i },
     { id: 'foot', region: 2, label: 'Foot', aliases: ['heel', 'sole', 'plantar', 'dorsum of foot'], re: /\b(feet|foot|heels?|soles?|plantar|dorsum of (the )?foot)\b/i },
+    { id: 'armpit', region: 3, label: 'Armpit', aliases: ['axilla', 'axillary'], re: /\b(armpits?|axillae?|axillary)\b/i },
     { id: 'chest', region: 3, label: 'Chest', aliases: ['thorax', 'sternum', 'presternal'], re: /\b(chest|thorax|sternal|sternum|presternal)\b/i },
     { id: 'abdomen', region: 3, label: 'Abdomen', aliases: ['abdominal'], re: /\b(abdomen|abdominal|umbilical)\b/i },
     { id: 'back', region: 3, label: 'Back', aliases: ['lumbar', 'flank', 'scapula'], re: /\b(backs?|lumbar|flanks?|scapula|scapular|thoracic back)\b/i },

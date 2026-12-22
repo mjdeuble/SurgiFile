@@ -727,15 +727,9 @@ function aftercareFilename() {
 }
 
 function openAftercarePrintWindow(html) {
-    const printWin = window.open('', '_blank', 'width=850,height=950');
-    if (!printWin) {
-        showToast('Unable to open the advice window. Allow pop-ups, or use Download copy.');
-        return false;
-    }
-    printWin.document.open();
-    printWin.document.write(html);
-    printWin.document.close();
-    return true;
+    if (typeof printHtmlInPage === 'function') return printHtmlInPage(html);
+    if (typeof showToast === 'function') showToast('Could not open the print dialog.');
+    return false;
 }
 
 function downloadAftercareCopy(html) {

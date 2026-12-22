@@ -1292,8 +1292,9 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
                 <input type="text" id="inspLesionMacroscopic" class="insp-input" value="${escapeHtml(lesion.macroscopic === 'Unspecified' ? '' : (lesion.macroscopic || ''))}" placeholder="e.g. 6mm erythematous pink nodule"${disabled}>
             </div>
             <div>
-                <label class="insp-label" for="inspLesionDermoscopy">Dermoscopic features</label>
-                <input type="text" id="inspLesionDermoscopy" class="insp-input" value="${escapeHtml(lesion.dermoscopy === 'Unspecified' ? '' : (lesion.dermoscopy || ''))}" placeholder="e.g. Arborising vessels, spoke-wheel areas"${disabled}>
+                <label class="insp-label">Dermoscopic features</label>
+                <div id="inspLesionDermoscopyEditor"></div>
+                <input type="hidden" id="inspLesionDermoscopy" value="${escapeHtml(lesion.dermoscopy === 'Unspecified' ? '' : (lesion.dermoscopy || ''))}">
             </div>
             <div>
                 <label class="insp-label" for="inspLesionPlan">Management plan</label>
@@ -1505,7 +1506,7 @@ function renderInspectorDocumentationForm(lesion, unlocked) {
                     <div>
                         <label class="insp-label" for="inspPriorHistologyDiagnosis">Confirmed diagnosis</label>
                         <div class="dx-typeahead">
-                            <input type="text" id="inspPriorHistologyDiagnosis" class="insp-input" value="${escapeHtml(lesion.priorHistologyDiagnosis || '')}" placeholder="e.g. BCC"${disabled} autocomplete="off">
+                            <input type="text" id="inspPriorHistologyDiagnosis" class="insp-input" value="${escapeHtml(lesion.priorHistologyDiagnosis || '')}" placeholder="e.g. basal cell carcinoma"${disabled} autocomplete="off">
                             <div class="dx-suggest hidden" role="listbox"></div>
                         </div>
                     </div>
@@ -1628,7 +1629,7 @@ function renderInspectorHistologyEntryForm(lesion) {
             <div>
                 <label class="insp-label" for="inspHistologyDiagnosis">Diagnosis</label>
                 <div class="dx-typeahead">
-                    <input type="text" id="inspHistologyDiagnosis" class="insp-input" placeholder="Start typing, e.g. infiltrative or BCC" autocomplete="off" oninput="if (typeof syncHistologyBillingTypeFromResult === 'function') syncHistologyBillingTypeFromResult()">
+                    <input type="text" id="inspHistologyDiagnosis" class="insp-input" placeholder="Start typing, e.g. infiltrative or basal cell carcinoma" autocomplete="off" oninput="if (typeof syncHistologyBillingTypeFromResult === 'function') syncHistologyBillingTypeFromResult()">
                     <div class="dx-suggest hidden" role="listbox"></div>
                 </div>
             </div>
@@ -2160,7 +2161,9 @@ function saveInspectorLesionDocumentation() {
         return;
     }
     const macroscopic = document.getElementById('inspLesionMacroscopic')?.value.trim() || 'Unspecified';
-    const dermoscopy = document.getElementById('inspLesionDermoscopy')?.value.trim() || 'Unspecified';
+    const dermoscopy = (typeof collectDermoscopyText === 'function'
+        ? collectDermoscopyText('inspLesionDermoscopy')
+        : (document.getElementById('inspLesionDermoscopy')?.value.trim() || '')) || 'Unspecified';
     let biopsyType = '';
     let excisionMargin = '';
     let excisionReconstruction = '';
@@ -3106,6 +3109,10 @@ function renderChartLesionInspector(options) {
         inspectorRenderedLesionId = inspectorFormLesionId || 'new';
         inspectorRenderedMode = formKey;
         bindInspectorTypeaheads();
+        if (typeof mountDermoscopyEditor === 'function') {
+            const saved = document.getElementById('inspLesionDermoscopy')?.value || '';
+            mountDermoscopyEditor('inspLesionDermoscopyEditor', 'inspLesionDermoscopy', saved, { disabled: !unlocked });
+        }
         handleInspectorPlanChange();
         handleInspectorClosureChange();
         syncInspectorPriorHistoSource();

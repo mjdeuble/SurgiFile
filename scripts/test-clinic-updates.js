@@ -1,0 +1,111 @@
+/* Checks for in-page print, diagnosis labels, benign options, and dermoscopy mapping. */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+let failed = 0;
+
+function eq(actual, expected, label) {
+    const ok = Object.is(actual, expected) || (actual && expected && JSON.stringify(actual) === JSON.stringify(expected));
+    if (!ok) {
+        failed += 1;
+        console.error('FAIL', label, { actual, expected });
+    } else {
+        console.log('ok', label);
+    }
+}
+
+function has(hay, needle, label) {
+    eq(String(hay).includes(needle), true, label);
+}
+
+function lacks(hay, needle, label) {
+    eq(String(hay).includes(needle), false, label);
+}
+
+function read(rel) {
+    return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+
+const aftercare = read('js/aftercare.js');
+const education = read('js/patient-education.js');
+const consent = read('js/consent.js');
+const consentVault = read('js/consent-vault.js');
+const ui = read('js/ui.js');
+
+has(ui, 'function printHtmlInPage', 'shared in-page print helper exists');
+lacks(aftercare, "window.open('', '_blank'", 'patient advice does not open a print window');
+lacks(education, 'Pop-up blocked', 'handout print does not report a blocked pop-up');
+lacks(consent, "window.open('', '_blank'", 'consent print does not open a print window');
+lacks(consentVault, "window.open('', '_blank'", 'saved consent print does not open a print window');
+has(consent, 'printHtmlInPage', 'consent print uses the in-page helper');
+has(consentVault, 'printHtmlInPage', 'saved consent print uses the in-page helper');
+has(education, 'printHtmlInPage', 'handout print uses the in-page helper');
+
+const context = {
+    window: {},
+    console,
+    module: { exports: {} },
+    exports: {}
+};
+context.window = context;
+context.global = context;
+vm.createContext(context);
+vm.runInContext(read('js/state.js'), context);
+vm.runInContext(read('js/diagnosis-catalogue.js'), context);
+
+const labels = vm.runInContext('DIAGNOSIS_CATALOGUE.map((entry) => entry.label)', context);
+eq(labels.includes('BCC'), false, 'BCC is not a diagnosis label');
+eq(labels.includes('?BCC'), false, '?BCC is not a diagnosis label');
+eq(labels.some((label) => /^BCC\b/.test(label)), false, 'no diagnosis label starts with BCC');
+eq(vm.runInContext("findDiagnosisEntry('BCC').label", context), 'Basal cell carcinoma', 'typed BCC resolves to basal cell carcinoma');
+eq(vm.runInContext("findDiagnosisEntry('basal cell carcinoma').label", context), 'Basal cell carcinoma', 'basal cell carcinoma remains selectable');
+eq(vm.runInContext("findDiagnosisEntry('nodular bcc').label", context), 'Basal cell carcinoma, nodular', 'nodular subtype keeps the full term');
+eq(vm.runInContext("formatDiagnosisDisplay('BCC')", context), 'Basal cell carcinoma', 'stored BCC displays as basal cell carcinoma');
+
+const benign = [
+    'Freckle', 'Lentigo simplex', 'Café-au-lait macule', 'Halo naevus', 'Naevus spilus',
+    'Becker naevus', 'Dermatosis papulosa nigra', 'Stucco keratosis', 'Inverted follicular keratosis',
+    'Venous lake', 'Angiokeratoma', 'Milium', 'Xanthelasma', 'Syringoma', 'Hidrocystoma',
+    'Clear cell acanthoma', 'Poroma', 'Sebaceous adenoma', 'Trichoepithelioma', 'Neurofibroma',
+    'Lipoma', 'Keloid scar', 'Hypertrophic scar', 'Molluscum contagiosum', 'Digital mucous cyst',
+    'Acquired digital fibrokeratoma', 'Accessory nipple', 'Fordyce spots'
+];
+benign.forEach((label) => {
+    eq(labels.includes(label), true, label + ' is a diagnosis option');
+});
+eq(vm.runInContext("searchDiagnoses('venous lake')[0].label", context), 'Venous lake', 'venous lake is searchable');
+eq(vm.runInContext("searchDiagnoses('milium')[0].label", context), 'Milium', 'milium is searchable');
+
+const dermoscopy = require('../js/dermoscopy.js');
+const required = [
+    'arborising', 'comma', 'hairpin', 'glomerular', 'crown', 'strawberry', 'leaf-like',
+    'spoke-wheel', 'blue-gray ovoid nests', 'milia-like cysts', 'comedo-like openings',
+    'pigment network', 'negative pigment network', 'starburst', 'blue-white veil',
+    'pepper-like granules', 'chrysalis'
+];
+required.forEach((term) => {
+    const hit = dermoscopy.findDermoscopyMetaphor(term);
+    eq(!!hit && hit.term === term, true, term + ' maps onto the cascade');
+    eq(!!hit && !!hit.element && !!hit.descriptive, true, term + ' has an element and descriptive mapping');
+});
+eq(dermoscopy.findDermoscopyMetaphor('arborising').element, 'vessels', 'arborising maps to vessels');
+eq(dermoscopy.findDermoscopyMetaphor('arborising').subtype, 'branched', 'arborising maps to branched vessels');
+eq(dermoscopy.findDermoscopyMetaphor('pigment network').subtype, 'reticular', 'pigment network maps to reticular lines');
+eq(dermoscopy.findDermoscopyMetaphor('chrysalis').descriptive, 'Lines, white, perpendicular', 'chrysalis maps to perpendicular white lines');
+eq(dermoscopy.DERMOSCOPY_ELEMENTS.map((item) => item.id).join(','), 'lines,pseudopods,circles,clods,dots,structureless,vessels', 'cascade starts with the seven primary elements');
+has(dermoscopy.composeDermoscopyFinding({
+    element: 'vessels', subtype: 'branched', colour: 'red', metaphor: 'arborising'
+}), 'Vessels, branched, colour red (arborising)', 'a finding records element, subtype, colour, and metaphor');
+
+const index = read('index.html');
+has(index, 'js/dermoscopy.js', 'the dermoscopy script is on the chart page');
+has(index, 'lesionDermoscopyEditor', 'the lesion form mounts the cascade');
+has(read('js/chart.js'), 'inspLesionDermoscopyEditor', 'the inspector mounts the cascade');
+
+if (failed) {
+    console.error(failed + ' check(s) failed');
+    process.exit(1);
+}
+console.log('All clinic-update checks passed.');

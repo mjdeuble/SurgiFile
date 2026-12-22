@@ -999,14 +999,9 @@ async function generateExcisionConsent(options) {
 
 function printConsentHtml(data) {
     const printHtml = buildConsentPrintHtml(data || collectConsentFormData());
-    const printWin = window.open('', '_blank', 'width=850,height=950');
-    if (printWin) {
-        printWin.document.open();
-        printWin.document.write(printHtml);
-        printWin.document.close();
-    } else {
-        showToast('Unable to open print window. Please check popup permissions.');
-    }
+    if (typeof printHtmlInPage === 'function' && printHtmlInPage(printHtml)) return true;
+    showToast('Could not open the print dialog.');
+    return false;
 }
 
 function printExcisionConsentPDF() {

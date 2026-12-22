@@ -836,6 +836,7 @@ function openLesionModal(lesionId = null) {
             applyExamImpressionValue(item.impression);
             document.getElementById('lesionMacroscopic').value = item.macroscopic;
             document.getElementById('lesionDermoscopy').value = item.dermoscopy;
+            if (typeof mountDermoscopyEditor === 'function') mountDermoscopyEditor('lesionDermoscopyEditor', 'lesionDermoscopy', item.dermoscopy);
             const planEl = document.getElementById('lesionPlan');
             planEl.value = examPlanSelectValue(item) || item.plan;
             if ((isPunchShaveBiopsyPlan(item.plan) || isCuretteDiathermyPlan(item.plan)) && planEl.value !== examPlanSelectValue(item)) {
@@ -894,6 +895,7 @@ function openLesionModal(lesionId = null) {
         document.getElementById('lesionLocation').value = '';
         document.getElementById('lesionMacroscopic').value = '';
         document.getElementById('lesionDermoscopy').value = '';
+        if (typeof mountDermoscopyEditor === 'function') mountDermoscopyEditor('lesionDermoscopyEditor', 'lesionDermoscopy', '');
         applyExamImpressionValue('');
         document.getElementById('lesionPlan').value = 'Awaiting Assessment';
         const examLen = document.getElementById('examLesionLength');
@@ -1062,7 +1064,9 @@ function saveLesion() {
         return;
     }
     const macroscopic = document.getElementById('lesionMacroscopic').value.trim() || 'Unspecified';
-    const dermoscopy = document.getElementById('lesionDermoscopy').value.trim() || 'Unspecified';
+    const dermoscopy = (typeof collectDermoscopyText === 'function'
+        ? collectDermoscopyText('lesionDermoscopy')
+        : document.getElementById('lesionDermoscopy').value.trim()) || 'Unspecified';
 
     let biopsyType = '';
     let excisionMargin = '';

@@ -311,3 +311,50 @@ function copyTextToClipboard(text, successMsg, onSuccess) {
     return false;
 }
 
+function ensureClinicPrintFrame() {
+    if (typeof document === 'undefined') return null;
+    let frame = document.getElementById('clinicPrintFrame');
+    if (frame) return frame;
+    frame = document.createElement('iframe');
+    frame.id = 'clinicPrintFrame';
+    frame.title = 'Print';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    return frame;
+}
+
+function htmlForInPagePrint(html) {
+    return String(html || '')
+        .replace(/<script\b[^>]*>[\s\S]*?window\.print\(\)[\s\S]*?<\/script>/gi, '')
+        .replace(/onclick="window\.close\(\)"/gi, 'onclick="window.parent && window.parent.document && window.parent.document.getElementById(\'clinicPrintFrame\') && (window.parent.document.getElementById(\'clinicPrintFrame\').style.visibility=\'hidden\')"');
+}
+
+function printHtmlInPage(html) {
+    const frame = ensureClinicPrintFrame();
+    const win = frame && frame.contentWindow;
+    const doc = win && win.document;
+    if (!win || !doc || typeof win.print !== 'function') {
+        if (typeof showToast === 'function') showToast('Could not open the print dialog.');
+        return false;
+    }
+    frame.style.visibility = 'visible';
+    let started = false;
+    const startPrint = () => {
+        if (started) return;
+        started = true;
+        frame.onload = null;
+        try {
+            if (typeof win.focus === 'function') win.focus();
+            win.print();
+        } catch (err) {
+            if (typeof showToast === 'function') showToast('Could not open the print dialog.');
+        }
+    };
+    frame.onload = startPrint;
+    doc.open();
+    doc.write(htmlForInPagePrint(html));
+    doc.close();
+    setTimeout(startPrint, 250);
+    return true;
+}
+

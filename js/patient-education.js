@@ -499,27 +499,14 @@ function printPatientEducation(id) {
         return false;
     }
     const html = patientEducationHtml(id, patientEducationContext());
-    const opened = typeof openAftercarePrintWindow === 'function'
-        ? openAftercarePrintWindow(html)
-        : false;
-    if (opened) {
+    const printed = typeof printHtmlInPage === 'function'
+        ? printHtmlInPage(html)
+        : (typeof openAftercarePrintWindow === 'function' ? openAftercarePrintWindow(html) : false);
+    if (printed) {
         if (typeof showToast === 'function') showToast('Handout ready to print or save as PDF.');
         return true;
     }
-    if (typeof document !== 'undefined') {
-        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        const slug = PATIENT_EDUCATION_SHEETS[id].shortTitle.replace(/[^\w]+/g, '-');
-        link.href = url;
-        link.download = slug + '.html';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        if (typeof showToast === 'function') showToast('Pop-up blocked. A copy of the handout was downloaded.');
-        return true;
-    }
+    if (typeof showToast === 'function') showToast('Could not open the print dialog.');
     return false;
 }
 

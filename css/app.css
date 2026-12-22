@@ -2892,7 +2892,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
             border-color: #86efac;
             color: #166534;
         }
-        #pathologyPrintFrame {
+        #pathologyPrintFrame,
+        #clinicPrintFrame {
             position: fixed;
             left: 0;
             top: 0;
@@ -2903,5 +2904,18 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
             pointer-events: none;
         }
         @media print {
-            #pathologyPrintFrame { display: none !important; }
+            #pathologyPrintFrame,
+            #clinicPrintFrame { display: none !important; }
         }
+        .dermoscopy-editor { display: flex; flex-direction: column; gap: 0.45rem; }
+        .dermoscopy-cascade { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+        .dermoscopy-step { display: flex; flex-direction: column; gap: 0.15rem; }
+        .dermoscopy-step span { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #475569; }
+        .dermoscopy-map { font-size: 11px; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.4rem 0.5rem; }
+        .dermoscopy-suggest { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; max-height: 9rem; overflow: auto; }
+        .dermoscopy-suggest button { display: block; width: 100%; text-align: left; padding: 0.35rem 0.5rem; font-size: 12px; }
+        .dermoscopy-suggest button:hover { background: #eff6ff; }
+        .dermoscopy-findings { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+        .dermoscopy-chip { display: inline-flex; align-items: center; gap: 0.3rem; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 0.15rem 0.45rem; font-size: 11px; }
+        .dermoscopy-chip button { font-weight: 700; color: #1e3a8a; }
+        @media (max-width: 720px) { .dermoscopy-cascade { grid-template-columns: 1fr; } }
