@@ -249,11 +249,11 @@ function generateEMRNotePlainText(options) {
         txt += `- Pre-Exam Sanitation: Couch sanitised, disposable liner fitted, dermatoscope disinfected.\n\n`;
     }
 
-    if (hasScopeBlock) {
+    if (remote) {
+        if (smsLabel) txt += `- Normal results by text: ${smsLabel}\n\n`;
+    } else if (hasScopeBlock) {
         txt += `=== EXAMINATION SCOPE & PATIENT PHENOTYPE ===\n\n`;
-        const examLine = !remote
-            ? String(examScope?.consentedPerformedLabel || '').trim()
-            : '';
+        const examLine = String(examScope?.consentedPerformedLabel || '').trim();
         if (examLine) txt += `- Examination: ${examLine}\n`;
         else if (scopeVal) txt += `- Consented Scope: ${scopeVal}\n`;
         if (fitz) txt += `- Skin Phenotype: ${fitz}\n`;
@@ -533,12 +533,6 @@ function formatChartReviewIdentityLines(lesion) {
         ? formatDiagnosisIemr(lesion.impression)
         : '') || lesion.impression;
     push('Provisional diagnosis', impression);
-    push('Macroscopic', lesion.macroscopic);
-    push('Dermoscopic', lesion.dermoscopy);
-    const dims = typeof lesionExamDimensions === 'function' ? lesionExamDimensions(lesion) : '';
-    push('Dimensions', dims);
-    const margin = typeof lesionExamMargin === 'function' ? lesionExamMargin(lesion) : '';
-    push('Margin', margin);
     const priorCite = typeof formatPriorHistologyCitation === 'function'
         ? formatPriorHistologyCitation(lesion)
         : '';
@@ -554,7 +548,7 @@ function formatChartReviewIdentityLines(lesion) {
 
 function formatChartReviewBackgroundBlock(lesion) {
     if (typeof formatLesionEpisodePlainText === 'function') {
-        const episode = formatLesionEpisodePlainText(lesion, { backgroundOnly: true, indent: '    ' });
+        const episode = formatLesionEpisodePlainText(lesion, { backgroundOnly: true, omitExamination: true, indent: '    ' });
         if (episode) return episode;
     }
     const lines = formatChartReviewIdentityLines(lesion);

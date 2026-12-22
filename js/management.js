@@ -1815,15 +1815,23 @@ function lesionProcedureTodayPointer(lesion) {
 function formatLesionEpisodePlainLines(lesion, options) {
     if (!lesion) return [];
     const backgroundOnly = !!(options && options.backgroundOnly);
+    const omitExamination = !!(options && options.omitExamination);
     const slimToday = !backgroundOnly && !!(options && options.slimProcedureToday)
         && typeof lesionPerformedToday === 'function'
         && lesionPerformedToday(lesion);
     const ancestors = typeof collectLesionAncestors === 'function' ? collectLesionAncestors(lesion) : [];
     const examSource = ancestors[0] || lesion;
     const lines = [];
-    const exam = formatLesionExaminationPlainLines(examSource);
-    if (exam.length) lines.push(...exam);
-    else if (examSource !== lesion) lines.push(...formatLesionExaminationPlainLines(lesion));
+    if (!omitExamination) {
+        const exam = formatLesionExaminationPlainLines(examSource);
+        if (exam.length) lines.push(...exam);
+        else if (examSource !== lesion) lines.push(...formatLesionExaminationPlainLines(lesion));
+    } else {
+        const impression = typeof unspecifiedExamText === 'function'
+            ? unspecifiedExamText(typeof episodeDiagnosisText === 'function' ? episodeDiagnosisText(examSource.impression) : examSource.impression)
+            : String(examSource.impression || '').trim();
+        if (impression) lines.push('Provisional diagnosis: ' + impression);
+    }
     let specimenIndex = 0;
     if (!ancestors.length) {
         const copied = formatCopiedPriorHistologyPlainLines(lesion, specimenIndex);

@@ -1,12 +1,17 @@
 /* Patient education sheets printed from the open chart.
-   Sun protection and nicotinamide, the depth of AK / IEC / SCC, field damage,
+   Sun protection, nicotinamide, the depth of AK / IEC / SCC, field damage,
    and the Efudix and Efudix-plus-calcipotriol handouts. */
 
 const PATIENT_EDUCATION_SHEETS = {
     sun: {
         id: 'sun',
-        title: 'Nicotinamide and sun protection',
-        shortTitle: 'Sun & nicotinamide'
+        title: 'Sun protection',
+        shortTitle: 'Sun protection'
+    },
+    nicotinamide: {
+        id: 'nicotinamide',
+        title: 'Nicotinamide',
+        shortTitle: 'Nicotinamide'
     },
     depth: {
         id: 'depth',
@@ -181,8 +186,12 @@ function patientEducationSunBody() {
             <li>Put it on again every two hours, and after swimming, sweating, or towel drying.</li>
             <li>If a product stings, try a different filter, including a mineral one. Test a new sunscreen on a small patch of the forearm first.</li>
         </ul>
-        <h2>Nicotinamide (vitamin B3)</h2>
-        <p>Nicotinamide, also called niacinamide, is a form of vitamin B3. It is a different tablet from niacin (nicotinic acid), which can cause flushing. It is an extra step for some people who have already had keratinocyte skin cancers. It does not take the place of the sun protection above, and it does not stop sunburn.</p>
+        <p class="sources">Sources for this sheet: Cancer Council Queensland and Cancer Council Australia sun-protection advice (UV of 3 or higher every day in Queensland; SPF 50 or 50+, broad spectrum, water resistant; about 35 mL per adult application; UPF ratings in AS 4399).</p>`;
+}
+
+function patientEducationNicotinamideBody() {
+    return `
+        <p>Nicotinamide, also called niacinamide, is a form of vitamin B3. It is a different tablet from niacin (nicotinic acid), which can cause flushing. It is an extra step for some people who have already had keratinocyte skin cancers. It does not take the place of sun protection, and it does not stop sunburn. Use the sun-protection sheet from this clinic for clothing, sunscreen, and shade.</p>
         <p>The main trial (ONTRAC, published in 2015) enrolled 386 people who had already had at least two basal cell or squamous cell skin cancers in the previous five years. They were not immune-suppressed. For one year they took nicotinamide 500 mg twice a day, or a dummy tablet. The nicotinamide group had about 23% fewer new cancers of those types. Actinic keratoses, the rough sun spots, also settled while they took it. After they stopped, the benefit stopped. Later reviews of medical records have pointed the same way for squamous cell cancer, but those reviews cannot prove the tablet was the cause.</p>
         <ul>
             <li>The dose used in that trial is 500 mg twice a day. Take it only if this clinic or your doctor has recommended it.</li>
@@ -191,7 +200,7 @@ function patientEducationSunBody() {
             <li>A separate trial in organ-transplant recipients did not show the same benefit. If your immune system is suppressed, ask before you take it.</li>
             <li>Buy a product that says nicotinamide or niacinamide 500 mg. A general multivitamin may not contain that dose. Check other medicines with your doctor or pharmacist, and say if you are pregnant or planning pregnancy.</li>
         </ul>
-        <p class="sources">Sources for this sheet: Cancer Council Queensland and Cancer Council Australia sun-protection advice (UV of 3 or higher every day in Queensland; SPF 50 or 50+, broad spectrum, water resistant; about 35 mL per adult application; UPF ratings in AS 4399). Chen and colleagues, New England Journal of Medicine, 2015 (ONTRAC). Australian Journal of General Practice review of skin cancer prevention, 2024.</p>`;
+        <p class="sources">Sources for this sheet: Chen and colleagues, New England Journal of Medicine, 2015 (ONTRAC). Australian Journal of General Practice review of skin cancer prevention, 2024.</p>`;
 }
 
 function patientEducationDepthBody() {
@@ -279,8 +288,8 @@ function patientEducationCourseNote(id) {
 
 function patientEducationPlanBox(kind) {
     const waitRow = kind === 'combo'
-        ? `<tr><td>After Efudix, wait before calcipotriol?</td><td>No &nbsp;&nbsp; Yes, wait ________ minutes</td></tr>
-           <tr><td>What the pharmacy supplied</td><td>One compounded cream &nbsp;&nbsp; Two separate products</td></tr>`
+        ? `<tr><td>What the pharmacy supplied</td><td>One compounded cream &nbsp;&nbsp; Separate commercial tubes: Efudix and calcipotriol</td></tr>
+           <tr><td>If two tubes were supplied</td><td>Put Efudix on first, wait 5 minutes, then put calcipotriol on the same skin</td></tr>`
         : '';
     return `<table>
         <tbody>
@@ -340,7 +349,7 @@ function patientEducationEfudixBody() {
 
 function patientEducationComboBody() {
     return `
-        <p>This treatment uses two medicines on the same sun-damaged skin: Efudix cream (fluorouracil 5%) and calcipotriol. Calcipotriol is a vitamin D–like medicine registered in Australia for psoriasis. Using it with Efudix for sunspots is off label. That means this combined use is not the registered use of either product on its own. Your doctor should have explained that. A pharmacy may give you one compounded cream, or two separate products. Use only what this clinic prescribed.</p>
+        <p>This treatment uses two medicines on the same sun-damaged skin: Efudix cream (fluorouracil 5%) and calcipotriol. Calcipotriol is a vitamin D–like medicine registered in Australia for psoriasis. Using it with Efudix for sunspots is off label. That means this combined use is not the registered use of either product on its own. Your doctor should have explained that. The pharmacy may give you one compounded cream, or two separate commercial tubes: Efudix, and calcipotriol. Use only what this clinic prescribed. The instructions below cover both.</p>
         ${patientEducationCourseNote('efudix-calcipotriol')}
         <h2>Your plan</h2>
         ${patientEducationPlanBox('combo')}
@@ -349,14 +358,14 @@ function patientEducationComboBody() {
         <p>Put the treatment only on the shaded skin. Cover the whole marked area, not only the rough spots. Keep it off the eyes, eyelids, nostrils, and lips. Wash your hands after, unless your hands are the skin being treated.</p>
         <h2>If the pharmacy gave you one compounded cream</h2>
         <p>Use that one cream only. Do not add a second tube. Spread a thin layer on the shaded skin, as often and for as many days as written on this sheet. Australian primary-care guidance describes a compounded cream of fluorouracil 5% and calcipotriol 0.005%, used twice a day, often for 4 days on the face and 6 days on the scalp or body. Some people need longer. The days written on this sheet are the course to follow.</p>
-        <h2>If the pharmacy gave you two separate products</h2>
+        <h2>If the pharmacy gave you two separate commercial tubes</h2>
         <ol>
             <li>Put Efudix on first. Spread a thin layer on the shaded skin.</li>
+            <li>Wait 5 minutes.</li>
             <li>Then put calcipotriol on the same skin, in a similar thin layer.</li>
-            <li>Wait between the two only if your doctor marked “Yes” on this sheet. If a wait is marked, leave Efudix on for the number of minutes written, then put on the calcipotriol.</li>
             <li>Do not mix the two tubes at home unless your doctor or pharmacist told you to.</li>
         </ol>
-        <p>The first trial of this combination, published in 2017, used a cream that a pharmacy had already mixed, twice a day for 4 days. It did not ask patients to put on two products one after the other. A current UK trial protocol puts fluorouracil on first, leaves it for 5 minutes, then puts calcipotriol on the same skin. UK instructions have not all said the same thing. Australian guidance describes a compounded cream and does not set a wait. Follow the method marked on this sheet.</p>
+        <p>The first trial of this combination, published in 2017, used a cream that a pharmacy had already mixed, twice a day for 4 days. It did not ask patients to put on two products one after the other. A current UK trial protocol puts fluorouracil on first, leaves it for 5 minutes, then puts calcipotriol on the same skin. This clinic uses that 5-minute wait when two tubes are supplied. Australian guidance describes a compounded cream and does not set a wait. If you were given one compounded cream, use that cream only.</p>
         <h2>What the skin usually does</h2>
         <p>The reaction is often stronger, and starts sooner, than with Efudix alone. Redness, soreness, and crusting can appear during the short course and in the days after you stop. Australian primary-care guidance says the peak reaction is often about 2 days after the cream is stopped, and suggests a review around day 6 for the face or day 8 for the body. Your doctor may set a different review. Do not stop early only because the skin looks red, unless your doctor tells you to pause.</p>
         <h2>The same Efudix cautions still apply</h2>
@@ -390,12 +399,13 @@ function patientEducationFieldBody() {
         <h2>What to expect, and when to call</h2>
         <p>The treated skin often looks worse before it looks better. After the course, the redness fades over weeks. A spot that remains thick, sore, or ulcerated after the field has settled still needs a look. It may need a biopsy.</p>
         <p>Telephone the clinic if pain is severe, the reaction spreads outside the marked area, cream gets into an eye, you feel unwell in yourself, or you are unsure whether to pause. Photographs in good light are often enough for the first reply.</p>
-        <p>Sun protection continues. A field returns if the same skin keeps collecting UV. The sun-protection sheet from this clinic covers clothing, UPF 50+ ratings, mineral and other sunscreens, and nicotinamide where that tablet is suitable.</p>
+        <p>Sun protection continues. A field returns if the same skin keeps collecting UV. The sun-protection sheet from this clinic covers clothing, UPF 50+ ratings, and mineral and other sunscreens. Nicotinamide, where that tablet is suitable, is on its own sheet.</p>
         <p class="sources">This picture follows the description of field cancerisation used in Australian primary-care guidance: in heavily sun-damaged skin, treating only the visible actinic keratoses leaves abnormal cells in the surrounding field, and a topical course is judged by the reaction across that area (Australian Journal of General Practice, 2024).</p>`;
 }
 
 function patientEducationBody(id) {
     if (id === 'sun') return patientEducationSunBody();
+    if (id === 'nicotinamide') return patientEducationNicotinamideBody();
     if (id === 'depth') return patientEducationDepthBody();
     if (id === 'field') return patientEducationFieldBody();
     if (id === 'efudix') return patientEducationEfudixBody();

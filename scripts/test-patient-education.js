@@ -37,7 +37,7 @@ function lacks(html, needle, label) {
     }
 }
 
-eq(Object.keys(PATIENT_EDUCATION_SHEETS).sort().join(','), 'depth,efudix,efudix-calcipotriol,field,sun', 'five education sheets');
+eq(Object.keys(PATIENT_EDUCATION_SHEETS).sort().join(','), 'depth,efudix,efudix-calcipotriol,field,nicotinamide,sun', 'six education sheets');
 eq(patientEducationHtml('missing'), '', 'an unknown sheet is empty');
 
 const identity = {
@@ -51,8 +51,9 @@ const identity = {
 const sun = patientEducationHtml('sun', identity);
 has(sun, 'Ada Lovelace', 'the sun sheet names the patient');
 has(sun, 'North Queensland', 'the sun sheet is written for North Queensland');
-has(sun, 'Nicotinamide', 'the sun sheet explains nicotinamide');
-has(sun, '500 mg', 'the sun sheet gives the studied dose');
+has(sun, 'Sun protection', 'the sun sheet is titled sun protection');
+lacks(sun, 'Nicotinamide', 'the sun sheet does not include nicotinamide');
+lacks(sun, '500 mg', 'the sun sheet does not give the nicotinamide dose');
 has(sun, 'Mineral', 'the sun sheet includes mineral sunscreen');
 has(sun, 'Zinc oxide', 'mineral sunscreen names zinc oxide');
 has(sun, 'titanium dioxide', 'mineral sunscreen names titanium dioxide');
@@ -63,7 +64,14 @@ has(sun, 'Print / Save as PDF', 'the sheet can be printed');
 has(sun, 'window.print()', 'print uses the browser print dialog');
 lacks(sun, 'consult note', 'the sun sheet does not copy a consult note');
 lacks(sun, 'ada lovelace|12031960', 'the sun sheet does not print a chart id');
-has(sun, 'does not take the place', 'nicotinamide is an extra step beside sun protection');
+lacks(sun, 'ONTRAC', 'the sun sheet does not carry the nicotinamide trial');
+
+const nicotinamide = patientEducationHtml('nicotinamide', identity);
+has(nicotinamide, 'Nicotinamide', 'the nicotinamide sheet names the tablet');
+has(nicotinamide, '500 mg', 'the nicotinamide sheet gives the studied dose');
+has(nicotinamide, 'does not take the place', 'nicotinamide is an extra step beside sun protection');
+has(nicotinamide, 'ONTRAC', 'the nicotinamide sheet cites the trial');
+lacks(nicotinamide, 'UPF 50', 'the nicotinamide sheet does not repeat the sun-protection clothing advice');
 
 const depth = patientEducationHtml('depth', identity);
 has(depth, 'Actinic keratosis', 'the depth sheet names actinic keratosis');
@@ -87,11 +95,12 @@ lacks(field, 'Ada Lovelace consult', 'the field sheet does not copy notes');
 
 const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 has(index, 'printPatientEducation(\'sun\')', 'the chart prints the sun sheet');
+has(index, 'printPatientEducation(\'nicotinamide\')', 'the chart prints the nicotinamide sheet');
 has(index, 'printPatientEducation(\'depth\')', 'the chart prints the depth chart');
 has(index, 'printPatientEducation(\'field\')', 'the chart prints the field sheet');
 has(index, 'printPatientEducation(\'efudix\')', 'the chart prints the Efudix handout');
 has(index, 'printPatientEducation(\'efudix-calcipotriol\')', 'the chart prints the combination handout');
-has(index, 'js/patient-education.js?v=240', 'the education script is on the chart page');
+has(index, 'js/patient-education.js?v=241', 'the education script is on the chart page');
 
 const efudix = patientEducationHtml('efudix', identity);
 has(efudix, 'fluorouracil 5%', 'the Efudix sheet names the cream');
@@ -107,8 +116,10 @@ lacks(efudix, 'calcipotriol', 'the Efudix sheet does not add the second medicine
 const combo = patientEducationHtml('efudix-calcipotriol', identity);
 has(combo, 'off label', 'the combination sheet says the combined use is off label');
 has(combo, 'Put Efudix on first', 'the combination sheet puts Efudix on first');
-has(combo, 'Wait between the two only if your doctor marked', 'the wait is used only when the doctor marks it');
+has(combo, 'Wait 5 minutes', 'the combination sheet sets the wait at 5 minutes');
+lacks(combo, 'wait ________ minutes', 'the doctor is not asked to write the wait');
 has(combo, 'one compounded cream', 'the combination sheet covers a compounded cream');
+has(combo, 'two separate commercial tubes', 'the combination sheet covers separate commercial tubes');
 has(combo, 'Doctor: shade the skin to treat', 'the combination sheet has a drawing the doctor can shade');
 has(combo, '5 minutes', 'the combination sheet says where a UK protocol waits');
 has(combo, 'does not set a wait', 'the combination sheet says Australian guidance does not set a wait');
@@ -125,7 +136,7 @@ const aftercare = fs.readFileSync(path.join(__dirname, '..', 'js', 'aftercare.js
 has(aftercare, 'patientEducationAdviceSections', 'patient advice includes the matching topical handout');
 
 const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-has(sw, "const CACHE_VERSION = '240'", 'the cache version includes this sheet');
+has(sw, "const CACHE_VERSION = '241'", 'the cache version includes this sheet');
 has(sw, 'patient-education.js', 'the service worker caches the education script');
 
 if (failed) {

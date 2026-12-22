@@ -71,11 +71,11 @@ const twoPart = twoBlock.slice(twoBlock.indexOf('Notes'));
 eq((twoPart.match(/^Notes$/gm) || []).length, 1, 'two notes share one Notes heading');
 eq(twoPart.includes('\n\n'), false, 'there is no blank line between notes');
 eq(twoPart.indexOf('First note') < twoPart.indexOf('Second note'), true, 'notes stay in time order');
-eq(formatChartReviewIdentityLines(noted).includes('Macroscopic: 6mm nodule'), true, 'identity includes macroscopic');
-eq(formatChartReviewIdentityLines(noted).includes('Dermoscopic: Arborising vessels'), true, 'identity includes dermoscopy');
+eq(formatChartReviewIdentityLines(noted).includes('Macroscopic: 6mm nodule'), false, 'identity leaves out macroscopic examination');
+eq(formatChartReviewIdentityLines(noted).includes('Dermoscopic: Arborising vessels'), false, 'identity leaves out dermoscopy');
 eq(formatChartReviewIdentityLines(noted).includes('Prior histology: Nodular BCC'), true, 'identity includes prior histology');
-eq(formatChartReviewLesionBlock(noted, 1, now).includes('Macroscopic: 6mm nodule'), true, 'review block includes exam background');
-eq(formatChartReviewLesionBlock(noted, 1, now).includes('Arborising vessels'), true, 'review block includes dermoscopy');
+eq(formatChartReviewLesionBlock(noted, 1, now).includes('Macroscopic: 6mm nodule'), false, 'review block leaves out examination findings');
+eq(formatChartReviewLesionBlock(noted, 1, now).includes('Arborising vessels'), false, 'review block leaves out dermoscopy');
 eq(formatChartReviewLesionBlock(noted, 1, now).includes('Nodular BCC'), true, 'review block includes prior histology');
 eq(formatChartReviewLesionBlock(noted, 1, now).includes('Old note from yesterday'), false, 'review block omits yesterday notes');
 eq(formatChartReviewLesionBlock(noted, 1, now).includes('Right cheek'), true, 'review block names the site');
@@ -155,8 +155,9 @@ eq(formatChartReviewLesionBlock(stale, 1, now), '', 'untouched lesion is omitted
 
 const section = formatChartReviewLesionsSection([noted, nfa], now);
 eq(section.includes('=== LESIONS REVIEWED TODAY ==='), true, 'section heading');
-eq(section.includes('Arborising'), true, 'section includes dermoscopy so the site is identifiable');
-eq(section.includes('6mm nodule'), true, 'section includes macroscopic');
+eq(section.includes('Arborising'), false, 'section leaves out dermoscopy');
+eq(section.includes('6mm nodule'), false, 'section leaves out macroscopic examination');
+eq(section.includes('Examination'), false, 'section leaves out an examination heading');
 eq(section.includes('— Morning review — desk to phone after 10'), true, 'section includes today note');
 eq(section.includes('\n    Notes\n'), true, 'section uses one Notes heading');
 eq(section.includes('Note: '), false, 'section does not use the old Note label');
@@ -213,7 +214,14 @@ eq(cleaned.includes('sterilising the area at home'), true, 'a written note stays
 eq(cleaned.includes('=== PHONE CONSULT CLINICAL NOTE (10/12/2026) ==='), true, 'the phone heading stays');
 eq(cleaned.includes('Consult type:'), false, 'the phone note does not repeat the consult type');
 
-global.document = { querySelector: () => null, getElementById: () => null };
+global.document = {
+    querySelector: () => ({ value: 'Full skin check' }),
+    getElementById: (id) => {
+        if (id === 'fitzpatrick') return { value: 'Fitzpatrick Type II (Usually burns, tans minimally - White)' };
+        if (id === 'lastSkinCheck') return { value: '12 months' };
+        return null;
+    }
+};
 global.patientConcerns = [];
 global.procedureSession = {};
 global.lesions = [];
@@ -231,10 +239,18 @@ global.visitConsultType = 'phone';
 const phoneGenerated = generateEMRNotePlainText();
 eq(phoneGenerated.startsWith('=== PHONE CONSULT CLINICAL NOTE ('), true, 'a phone note keeps its heading');
 eq(phoneGenerated.includes('Consult type:'), false, 'a phone note drops the consult type line');
+eq(phoneGenerated.includes('Fitzpatrick'), false, 'a phone note leaves out Fitzpatrick');
+eq(phoneGenerated.includes('Skin Phenotype'), false, 'a phone note leaves out skin phenotype');
+eq(phoneGenerated.includes('EXAMINATION'), false, 'a phone note leaves out examination');
+eq(phoneGenerated.includes('Consented Scope'), false, 'a phone note leaves out the examination scope');
 global.visitConsultType = 'chart_review';
 const reviewGenerated = generateEMRNotePlainText();
 eq(reviewGenerated.startsWith('=== CHART REVIEW CLINICAL NOTE ('), true, 'a chart review keeps its heading');
 eq(reviewGenerated.includes('Consult type:'), false, 'a chart review drops the consult type line');
+eq(reviewGenerated.includes('Fitzpatrick'), false, 'a chart review leaves out Fitzpatrick');
+eq(reviewGenerated.includes('Skin Phenotype'), false, 'a chart review leaves out skin phenotype');
+eq(reviewGenerated.includes('EXAMINATION'), false, 'a chart review leaves out examination');
+eq(reviewGenerated.includes('Consented Scope'), false, 'a chart review leaves out the examination scope');
 global.visitConsultType = 'face_to_face';
 global.isBedSanitised = true;
 global.noPatientConcerns = false;
@@ -245,6 +261,8 @@ const faceGenerated = generateEMRNotePlainText();
 eq(faceGenerated.startsWith('=== SKIN EXAMINATION CLINICAL NOTE ('), true, 'a face-to-face note keeps its heading');
 eq(faceGenerated.includes('Pre-Exam Sanitation:'), true, 'a face-to-face note still records sanitation');
 eq(faceGenerated.includes('Consult type:'), false, 'a face-to-face note has no consult type line');
+eq(faceGenerated.includes('Skin Phenotype: Fitzpatrick Type II'), true, 'a face-to-face note still records Fitzpatrick');
+eq(faceGenerated.includes('Examination: Full skin check performed as consented'), true, 'a face-to-face note still records the examination');
 
 if (failed) {
     console.error('\n' + failed + ' failing check(s)');
