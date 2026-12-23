@@ -125,6 +125,80 @@ eq(dermoscopy.findDermoscopyMetaphor('comma'), null, 'comma alone does not map')
 eq(dermoscopy.findDermoscopyMetaphor('pigment network').term, 'Pigment network', 'pigment network still maps');
 eq(dermoscopy.findDermoscopyMetaphor('comma vessels').term, 'Comma vessels', 'comma vessels still maps');
 
+const tableTerms = {
+    'pigment network': 'Pigment network',
+    'broadened network': 'Broadened network',
+    'reticular and thick': 'Broadened network',
+    'delicate network': 'Delicate network',
+    'reticular and thin': 'Delicate network',
+    'atypical pigment network': 'Atypical pigment network',
+    'reticular white': 'Reticular white lines',
+    'inverse network': 'Negative pigment network',
+    'reticular depigmentation': 'Negative pigment network',
+    'chrysalids': 'Chrysalis / Shiny white streaks',
+    'white perpendicular': 'Chrysalis / Shiny white streaks',
+    'branched streaks': 'Branched streaks',
+    'streaks': 'Streaks',
+    'radial streaming': 'Radial streaming',
+    'brain-like': 'Cerebriform pattern',
+    'fissures and ridges': 'Cerebriform pattern',
+    'gyri and sulci': 'Cerebriform pattern',
+    'fat fingers': 'Cerebriform pattern',
+    'fingerprinting': 'Fingerprinting',
+    'crypts': 'Crypts',
+    'fibrillar pattern': 'Fibrillar pattern',
+    'parallel ridge pattern': 'Parallel ridge pattern',
+    'lattice-like pattern': 'Lattice-like pattern',
+    'parallel furrows pattern': 'Parallel furrows pattern',
+    'rhomboids': 'Rhomboids',
+    'angulated lines': 'Angulated lines',
+    'polygons': 'Angulated lines',
+    'zig-zag pattern': 'Angulated lines',
+    'globules': 'Globules',
+    'rim of brown globules': 'Rim of brown globules',
+    'concentric globules': 'Concentric globules',
+    'cobblestone pattern': 'Cobblestone pattern',
+    'blue globules': 'Blue globules',
+    'clod within a clod': 'Variant of spoke-wheel area',
+    'shiny white blotches and strands': 'Shiny white blotches and strands',
+    'milky red globules': 'Milky red globules',
+    'red lacunes': 'Red lacunes',
+    'granularity': 'Granularity',
+    'granules': 'Granularity',
+    'peppering': 'Pepper-like granules',
+    'annular-granular pattern': 'Annular-granular pattern',
+    'cloudy or starry': 'Milia-like cysts',
+    'rosettes': 'Rosettes',
+    'linear dots': 'Linear dots',
+    'targetoid dots': 'Targetoid dots',
+    'white circles': 'White circles',
+    'circle within a circle': 'Circle within a circle',
+    'asymmetric pigmented follicular openings': 'Asymmetric pigmented follicular openings',
+    'blotch': 'Blotch',
+    'milky red areas': 'Milky red areas',
+    'scar-like depigmentation': 'Scar-like depigmentation',
+    'central white patch': 'Central white patch',
+    'rainbow pattern': 'Rainbow pattern',
+    'structureless brown tan eccentric': 'Structureless brown tan eccentric',
+    'homogenous pattern': 'Homogenous pattern',
+    'pseudo-network': 'Pseudo-network',
+    'moth-eaten border': 'Moth-eaten border'
+};
+Object.keys(tableTerms).forEach((phrase) => {
+    const hit = dermoscopy.findDermoscopyMetaphor(phrase);
+    eq(hit && hit.term, tableTerms[phrase], phrase + ' is in the findings dictionary');
+    eq(dermoscopy.searchDermoscopyMetaphors(phrase).some((item) => item.term === tableTerms[phrase]), true, phrase + ' is in metaphor search');
+});
+eq(dermoscopy.findDermoscopyMetaphor('granularity').term === 'Pepper-like granules', false, 'granularity is separate from gray peppering');
+eq(dermoscopy.parseDermoscopyText('reticular and thick').chips[0].metaphor, 'Broadened network', 'a descriptive phrase with and stays one finding');
+eq(dermoscopy.parseDermoscopyText('gyri and sulci').chips[0].metaphor, 'Cerebriform pattern', 'a former synonym with and stays one finding');
+eq(dermoscopy.parseDermoscopyText('shiny white streaks').chips[0].metaphor, 'Chrysalis / Shiny white streaks', 'shiny white streaks stay distinct from streaks');
+eq(dermoscopy.findDermoscopyMetaphor('broadened network').significance, 'Melanoma', 'broadened network keeps its recognition note');
+eq(dermoscopy.recognitionNote(dermoscopy.findDermoscopyMetaphor('broadened network')), 'Recognition: Melanoma. For recognition, not a diagnosis.', 'significance is shown as recognition, not a diagnosis');
+eq(dermoscopy.findDermoscopyMetaphor('chrysalis').polarisedOnly, true, 'shiny white streaks are marked polarised only');
+eq(dermoscopy.findDermoscopyMetaphor('rosettes').polarisedOnly, true, 'rosettes are marked polarised only');
+eq(dermoscopy.findDermoscopyMetaphor('shiny white blotches and strands').polarisedOnly, true, 'shiny white blotches are marked polarised only');
+
 const both = dermoscopy.parseDermoscopyText('arborising vessels and pigment network');
 eq(both.chips.map((chip) => chip.metaphor).join('|'), 'Arborising vessels|Pigment network', 'a combined sentence becomes two chips');
 const ulcer = dermoscopy.parseDermoscopyText('arborising vessels, ulcerated');

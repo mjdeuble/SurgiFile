@@ -1,5 +1,6 @@
-/* Text-first dermoscopy findings. Recognised metaphors and analytic terms become chips.
-   The cascade stays available to correct a mapping. The saved value is the readable text. */
+/* Text-first dermoscopy findings. Recognised metaphors, descriptive terms, and former synonyms become chips.
+   The cascade stays available to correct a mapping. Significance notes are for recognition, not a diagnosis.
+   The saved value is the readable text. */
 
 const DERMOSCOPY_ELEMENTS = [
     { id: 'lines', label: 'Lines' },
@@ -28,6 +29,7 @@ const DERMOSCOPY_METAPHORS = [
         term: 'Arborising vessels',
         aliases: ['arborising', 'arborizing', 'arborising vessels', 'arborizing vessels'],
         mapping: 'Vessels: Linear, serpentine, branched (red)',
+        significance: 'Basal cell carcinoma',
         elements: ['vessels'],
         vesselMorph: ['Linear'],
         linearTypes: ['Serpentine'],
@@ -38,6 +40,7 @@ const DERMOSCOPY_METAPHORS = [
         term: 'Comma vessels',
         aliases: ['comma vessels', 'comma vessel'],
         mapping: 'Vessels: Linear, curved (red)',
+        significance: 'Dermal nevi',
         elements: ['vessels'],
         vesselMorph: ['Linear'],
         linearTypes: ['Curved'],
@@ -47,6 +50,7 @@ const DERMOSCOPY_METAPHORS = [
         term: 'Hairpin vessels',
         aliases: ['hairpin', 'hairpin vessels'],
         mapping: 'Vessels: Linear, looped (red)',
+        significance: 'Seborrheic keratosis, viral warts',
         elements: ['vessels'],
         vesselMorph: ['Linear'],
         linearTypes: ['Looped'],
@@ -56,6 +60,7 @@ const DERMOSCOPY_METAPHORS = [
         term: 'Glomerular vessels',
         aliases: ['glomerular', 'glomerular vessels'],
         mapping: 'Vessels: Linear, coiled, clustered (red)',
+        significance: 'Bowen disease',
         elements: ['vessels'],
         vesselMorph: ['Linear'],
         linearTypes: ['Coiled'],
@@ -66,6 +71,7 @@ const DERMOSCOPY_METAPHORS = [
         term: 'Crown vessels',
         aliases: ['crown vessels', 'crown vessel'],
         mapping: 'Vessels: Linear, curved, radial (peripheral)',
+        significance: 'Sebaceous hyperplasia',
         elements: ['vessels'],
         vesselMorph: ['Linear'],
         linearTypes: ['Curved'],
@@ -74,68 +80,77 @@ const DERMOSCOPY_METAPHORS = [
     },
     {
         term: 'Strawberry pattern',
-        aliases: ['strawberry', 'strawberry pattern'],
+        aliases: ['strawberry', 'strawberry pattern', 'structureless red interrupted by follicular openings', 'red interrupted by follicular openings'],
         mapping: 'Structureless (red) interrupted by follicular openings / white circles',
+        significance: 'Actinic keratosis',
         elements: ['structureless', 'circles'],
         colours: ['Red', 'White']
     },
     {
         term: 'Leaf-like areas',
-        aliases: ['leaf-like', 'leaflike', 'leaf like', 'leaf-like areas', 'leaflike areas'],
+        aliases: ['leaf-like', 'leaflike', 'leaf like', 'leaf-like areas', 'leaflike areas', 'radial connected to a common base', 'lines radial connected to a common base'],
         mapping: 'Lines: Radial, connected to a common base (brown/gray)',
+        significance: 'Basal cell carcinoma',
         elements: ['lines'],
         lineSubtypes: ['Radial'],
         colours: ['Dark Brown', 'Gray']
     },
     {
         term: 'Spoke-wheel areas',
-        aliases: ['spoke-wheel', 'spoke wheel', 'spoke-wheel areas', 'spoke wheel areas'],
+        aliases: ['spoke-wheel', 'spoke wheel', 'spoke-wheel areas', 'spoke wheel areas', 'spoke-wheel area', 'spoke wheel area', 'radial converging to a central dot or clod', 'lines radial converging to a central dot or clod'],
         mapping: 'Lines: Radial, converging to a central dot/clod (brown/gray)',
+        significance: 'Basal cell carcinoma',
         elements: ['lines'],
         lineSubtypes: ['Radial'],
         colours: ['Dark Brown', 'Gray']
     },
     {
         term: 'Blue-gray ovoid nests',
-        aliases: ['blue-gray ovoid nests', 'blue grey ovoid nests', 'blue-gray ovoid nest', 'ovoid nests'],
+        aliases: ['blue-gray ovoid nests', 'blue grey ovoid nests', 'blue-gray ovoid nest', 'ovoid nests', 'blue large clustered clods', 'clods blue large clustered'],
         mapping: 'Clods: Large, well-circumscribed (blue or gray)',
+        significance: 'Basal cell carcinoma',
         elements: ['clods'],
         colours: ['Blue', 'Gray']
     },
     {
         term: 'Milia-like cysts',
-        aliases: ['milia-like cysts', 'milia like cysts', 'milia-like cyst'],
+        aliases: ['milia-like cysts', 'milia like cysts', 'milia-like cyst', 'cloudy or starry', 'cloudy', 'starry', 'milia-like cysts cloudy', 'milia-like cysts starry', 'cloudy milia-like cysts', 'starry milia-like cysts', 'white dots or clods clustered or disseminated'],
         mapping: 'Clods: Small, round (white or yellow)',
+        significance: 'Seborrheic keratosis',
         elements: ['clods'],
         colours: ['White', 'Yellow']
     },
     {
         term: 'Comedo-like openings',
-        aliases: ['comedo-like openings', 'comedo like openings', 'comedo-like opening'],
+        aliases: ['comedo-like openings', 'comedo like openings', 'comedo-like opening', 'clods brown yellow or orange rarely black'],
         mapping: 'Clods: Well-circumscribed (yellow, orange, or brown)',
+        significance: 'Seborrheic keratosis',
         elements: ['clods'],
-        colours: ['Yellow', 'Orange', 'Dark Brown']
+        colours: ['Yellow', 'Orange', 'Dark Brown', 'Black']
     },
     {
         term: 'Pigment network',
-        aliases: ['pigment network', 'typical pigment network'],
+        aliases: ['pigment network', 'typical pigment network', 'lines reticular'],
         mapping: 'Lines: Reticular (brown)',
+        significance: 'Melanocytic lesions, dermatofibroma, solar lentigo',
         elements: ['lines'],
         lineSubtypes: ['Reticular'],
         colours: ['Dark Brown']
     },
     {
         term: 'Negative pigment network',
-        aliases: ['negative pigment network', 'inverse network', 'reticular depigmentation', 'negative network'],
+        aliases: ['negative pigment network', 'inverse network', 'reticular depigmentation', 'negative network', 'reticular hypopigmented around brown clods', 'lines reticular hypopigmented around brown clods'],
         mapping: 'Lines: Reticular (white/hypopigmented) surrounding brown clods',
+        significance: 'Melanoma, Spitz nevus',
         elements: ['lines', 'clods'],
         lineSubtypes: ['Reticular'],
         colours: ['White', 'Dark Brown']
     },
     {
         term: 'Starburst pattern',
-        aliases: ['starburst', 'starburst pattern'],
+        aliases: ['starburst', 'starburst pattern', 'pseudopods circumferential', 'radial lines circumferential', 'lines radial circumferential'],
         mapping: 'Lines: Radial OR Pseudopods, circumferential (peripheral)',
+        significance: 'Reed nevus',
         elements: [],
         lineSubtypes: [],
         distributions: ['Peripheral'],
@@ -143,25 +158,366 @@ const DERMOSCOPY_METAPHORS = [
     },
     {
         term: 'Blue-white veil',
-        aliases: ['blue-white veil', 'blue-whitish veil', 'blue white veil', 'blue whitish veil'],
+        aliases: ['blue-white veil', 'blue-whitish veil', 'blue white veil', 'blue whitish veil', 'structureless blue', 'structureless zone blue'],
         mapping: 'Structureless (blue) overlying clinically raised area',
+        significance: 'Melanoma',
         elements: ['structureless'],
         colours: ['Blue']
     },
     {
         term: 'Pepper-like granules',
-        aliases: ['pepper-like granules', 'peppering', 'pepper like granules', 'granularity'],
+        aliases: ['pepper-like granules', 'peppering', 'pepper like granules', 'dots gray', 'gray dots'],
         mapping: 'Dots: Multiple, clustered (gray)',
+        significance: 'Melanoma, lichen planus-like keratosis',
         elements: ['dots'],
         colours: ['Gray'],
         distributions: ['Multifocal']
     },
     {
         term: 'Chrysalis / Shiny white streaks',
-        aliases: ['chrysalis', 'chrysalides', 'crystalline', 'shiny white streaks', 'shiny white lines'],
+        aliases: ['chrysalis', 'chrysalides', 'chrysalids', 'crystalline', 'shiny white streaks', 'shiny white lines', 'white perpendicular', 'lines white perpendicular'],
         mapping: 'Lines: Short, straight, orthogonal/perpendicular (white, polarized)',
+        significance: 'Melanoma, basal cell carcinoma, Spitz nevus, dermatofibroma',
+        polarisedOnly: true,
         elements: ['lines'],
         colours: ['White']
+    },
+    {
+        term: 'Broadened network',
+        aliases: ['broadened network', 'reticular and thick', 'lines reticular and thick', 'thick reticular lines'],
+        mapping: 'Lines: reticular and thick',
+        significance: 'Melanoma',
+        elements: ['lines'],
+        lineSubtypes: ['Reticular']
+    },
+    {
+        term: 'Delicate network',
+        aliases: ['delicate network', 'reticular and thin', 'lines reticular and thin', 'thin reticular lines'],
+        mapping: 'Lines: reticular and thin',
+        significance: 'Melanocytic nevi',
+        elements: ['lines'],
+        lineSubtypes: ['Reticular']
+    },
+    {
+        term: 'Atypical pigment network',
+        aliases: ['atypical pigment network', 'reticular and thick or reticular lines that vary in color', 'reticular and thick or reticular lines that vary in colour', 'reticular lines that vary in color', 'reticular lines that vary in colour'],
+        mapping: 'Lines: reticular and thick, or reticular lines that vary in color',
+        significance: 'Melanoma',
+        elements: ['lines'],
+        lineSubtypes: ['Reticular']
+    },
+    {
+        term: 'Reticular white lines',
+        aliases: ['reticular white', 'reticular white lines', 'lines reticular white', 'white reticular lines'],
+        mapping: 'Lines: reticular, white',
+        significance: 'Melanoma, Spitz nevus, dermatofibroma',
+        elements: ['lines'],
+        lineSubtypes: ['Reticular'],
+        colours: ['White']
+    },
+    {
+        term: 'Branched streaks',
+        aliases: ['branched streaks', 'lines branched', 'branched lines'],
+        mapping: 'Lines: branched',
+        significance: 'Melanocytic lesion',
+        elements: ['lines'],
+        lineSubtypes: ['Branched']
+    },
+    {
+        term: 'Streaks',
+        aliases: ['streaks', 'radial at periphery', 'lines radial at periphery', 'radial lines at the periphery'],
+        mapping: 'Lines: radial, always at the periphery',
+        significance: 'Reed nevus, melanoma, recurrent nevus',
+        elements: ['lines'],
+        lineSubtypes: ['Radial'],
+        distributions: ['Peripheral']
+    },
+    {
+        term: 'Radial streaming',
+        aliases: ['radial streaming', 'radial and segmental', 'lines radial and segmental'],
+        mapping: 'Lines: radial and segmental',
+        significance: 'Melanoma, recurrent nevi',
+        elements: ['lines'],
+        lineSubtypes: ['Radial']
+    },
+    {
+        term: 'Cerebriform pattern',
+        aliases: ['cerebriform pattern', 'cerebriform', 'brain-like', 'brainlike', 'brain like', 'brainlike appearance', 'brain-like appearance', 'fissures and ridges', 'gyri and sulci', 'gyry and sulci', 'fat fingers', 'curved and thick', 'lines curved and thick'],
+        mapping: 'Lines: curved and thick',
+        significance: 'Seborrheic keratosis',
+        elements: ['lines'],
+        lineSubtypes: ['Curved']
+    },
+    {
+        term: 'Fingerprinting',
+        aliases: ['fingerprinting', 'fingerprint pattern', 'fingerprint', 'brown curved parallel thin', 'lines brown curved parallel thin'],
+        mapping: 'Lines: brown, curved, parallel, thin',
+        significance: 'Solar lentigo',
+        elements: ['lines'],
+        lineSubtypes: ['Curved', 'Parallel'],
+        colours: ['Dark Brown']
+    },
+    {
+        term: 'Crypts',
+        aliases: ['crypts', 'crypt', 'curved and thick with clods', 'lines curved and thick with clods'],
+        mapping: 'Lines: curved and thick, with clods',
+        significance: 'Seborrheic keratosis',
+        elements: ['lines', 'clods'],
+        lineSubtypes: ['Curved']
+    },
+    {
+        term: 'Fibrillar pattern',
+        aliases: ['fibrillar pattern', 'fibrillar', 'parallel short crossing ridges', 'parallel short crossing ridges on volar skin'],
+        mapping: 'Lines: parallel, short, crossing ridges, on volar skin',
+        significance: 'Acral nevi',
+        elements: ['lines'],
+        lineSubtypes: ['Parallel']
+    },
+    {
+        term: 'Parallel ridge pattern',
+        aliases: ['parallel ridge pattern', 'parallel ridge', 'parallel thick on the ridges', 'lines parallel thick on the ridges'],
+        mapping: 'Lines: parallel, thick, on the ridges, on volar skin',
+        significance: 'Acral melanoma',
+        elements: ['lines'],
+        lineSubtypes: ['Parallel']
+    },
+    {
+        term: 'Lattice-like pattern',
+        aliases: ['lattice-like pattern', 'latticelike pattern', 'lattice like pattern', 'latticelike', 'parallel thin in the furrows and crossing the ridges'],
+        mapping: 'Lines: parallel, thin, in the furrows and crossing the ridges, on volar skin',
+        significance: 'Acral nevi',
+        elements: ['lines'],
+        lineSubtypes: ['Parallel']
+    },
+    {
+        term: 'Parallel furrows pattern',
+        aliases: ['parallel furrows pattern', 'parallel furrow pattern', 'parallel furrows', 'parallel thin in the furrows'],
+        mapping: 'Lines: parallel, thin, in the furrows, on volar skin',
+        significance: 'Acral nevi',
+        elements: ['lines'],
+        lineSubtypes: ['Parallel']
+    },
+    {
+        term: 'Rhomboids',
+        aliases: ['rhomboids', 'rhomboid', 'angulated or polygonal on facial skin', 'lines angulated or polygonal on facial skin'],
+        mapping: 'Lines: angulated or polygonal, on facial skin',
+        significance: 'Lentigo maligna',
+        elements: ['lines'],
+        lineSubtypes: ['Angulated']
+    },
+    {
+        term: 'Angulated lines',
+        aliases: ['angulated lines', 'polygons', 'polygon', 'zig-zag pattern', 'zig zag pattern', 'zigzag pattern', 'zig-zag', 'angulated or polygonal on non-facial skin', 'angulated or polygonal on nonfacial skin'],
+        mapping: 'Lines: angulated or polygonal, on non-facial skin',
+        significance: 'Lentiginous melanomas, non-facial and non-acral',
+        elements: ['lines'],
+        lineSubtypes: ['Angulated']
+    },
+    {
+        term: 'Globules',
+        aliases: ['globules', 'globule', 'small round or oval clods', 'clods small round or oval'],
+        mapping: 'Clods: small, round or oval',
+        significance: 'Various diagnoses',
+        elements: ['clods']
+    },
+    {
+        term: 'Rim of brown globules',
+        aliases: ['rim of brown globules', 'brown circumferential clods', 'clods brown circumferential'],
+        mapping: 'Clods: brown, circumferential',
+        significance: 'Growing nevi',
+        elements: ['clods'],
+        colours: ['Dark Brown'],
+        distributions: ['Peripheral']
+    },
+    {
+        term: 'Concentric globules',
+        aliases: ['concentric globules', 'concentric globule', 'brown or blue concentric clod within a clod', 'concentric clod within a clod'],
+        mapping: 'Clods: brown or blue, concentric, clod within a clod',
+        significance: 'Basal cell carcinoma',
+        elements: ['clods'],
+        colours: ['Dark Brown', 'Blue']
+    },
+    {
+        term: 'Cobblestone pattern',
+        aliases: ['cobblestone pattern', 'cobblestone', 'cobblestones', 'brown or skin-colored large and polygonal clods'],
+        mapping: 'Clods: brown or skin-colored, large and polygonal',
+        significance: 'Dermal nevi',
+        elements: ['clods'],
+        colours: ['Dark Brown', 'Skin-colored']
+    },
+    {
+        term: 'Blue globules',
+        aliases: ['blue globules', 'blue globule', 'blue small clods', 'clods blue small'],
+        mapping: 'Clods: blue, small',
+        significance: 'Basal cell carcinoma',
+        elements: ['clods'],
+        colours: ['Blue']
+    },
+    {
+        term: 'Variant of spoke-wheel area',
+        aliases: ['variant of spoke-wheel area', 'variant of spoke wheel area', 'clod within a clod', 'clods within a clod'],
+        mapping: 'Clods: clod within a clod, concentric clods',
+        significance: 'Basal cell carcinoma',
+        elements: ['clods']
+    },
+    {
+        term: 'Shiny white blotches and strands',
+        aliases: ['shiny white blotches and strands', 'shiny white blotches', 'shiny white strands', 'white shiny clods', 'clods white shiny'],
+        mapping: 'Clods: white, shiny',
+        significance: 'Basal cell carcinoma',
+        polarisedOnly: true,
+        elements: ['clods'],
+        colours: ['White']
+    },
+    {
+        term: 'Milky red globules',
+        aliases: ['milky red globules', 'milky-red globules', 'milky red globule', 'pink and small clods', 'clods pink and small'],
+        mapping: 'Clods: pink and small',
+        significance: 'Melanoma',
+        elements: ['clods'],
+        colours: ['Red']
+    },
+    {
+        term: 'Red lacunes',
+        aliases: ['red lacunes', 'red lacune', 'red-purple lacunes', 'red purple lacunes', 'clods red or purple'],
+        mapping: 'Clods: red or purple',
+        significance: 'Hemangioma',
+        elements: ['clods'],
+        colours: ['Red', 'Purple']
+    },
+    {
+        term: 'Granularity',
+        aliases: ['granularity', 'granules', 'granule', 'dots any color', 'dots any colour'],
+        mapping: 'Dots: any color',
+        significance: 'Various diagnoses',
+        elements: ['dots']
+    },
+    {
+        term: 'Annular-granular pattern',
+        aliases: ['annular-granular pattern', 'annular granular pattern', 'annular-granular', 'gray dots and gray circles', 'grey dots and grey circles'],
+        mapping: 'Dots and circles: gray',
+        significance: 'Lentigo maligna',
+        elements: ['dots', 'circles'],
+        colours: ['Gray']
+    },
+    {
+        term: 'Rosettes',
+        aliases: ['rosettes', 'rosette', 'white four in a square', 'four white dots in a square'],
+        mapping: 'Dots: white, four arranged in a square',
+        significance: 'Various diagnoses, mainly actinic keratosis, squamous cell carcinoma, and actinically damaged skin',
+        polarisedOnly: true,
+        elements: ['dots'],
+        colours: ['White']
+    },
+    {
+        term: 'Linear dots',
+        aliases: ['linear dots', 'peripheral dots arranged in lines', 'dots peripheral arranged in lines'],
+        mapping: 'Dots: peripheral, arranged in lines',
+        significance: 'Pigmented Bowen disease',
+        elements: ['dots'],
+        distributions: ['Peripheral']
+    },
+    {
+        term: 'Targetoid dots',
+        aliases: ['targetoid dots', 'targetoid dot', 'brown central dots in hypopigmented spaces', 'dots brown central in hypopigmented spaces between reticular lines'],
+        mapping: 'Dots: brown, central, in hypopigmented spaces between reticular lines',
+        significance: 'Congenital nevi',
+        elements: ['dots', 'lines'],
+        lineSubtypes: ['Reticular'],
+        colours: ['Dark Brown'],
+        distributions: ['Central']
+    },
+    {
+        term: 'White circles',
+        aliases: ['white circles', 'circles white', 'circle white'],
+        mapping: 'Circles: white',
+        significance: 'Squamous cell carcinoma',
+        elements: ['circles'],
+        colours: ['White']
+    },
+    {
+        term: 'Circle within a circle',
+        aliases: ['circle within a circle', 'circles concentric', 'concentric circles'],
+        mapping: 'Circles: concentric',
+        significance: 'Lentigo maligna',
+        elements: ['circles']
+    },
+    {
+        term: 'Asymmetric pigmented follicular openings',
+        aliases: ['asymmetric pigmented follicular openings', 'asymmetrical pigmented follicular openings', 'circles incomplete', 'incomplete circles'],
+        mapping: 'Circles: incomplete',
+        significance: 'Lentigo maligna',
+        elements: ['circles']
+    },
+    {
+        term: 'Blotch',
+        aliases: ['blotch', 'blotches', 'structureless brown or black', 'structureless zone brown or black'],
+        mapping: 'Structureless: brown or black',
+        significance: 'If centric, hypermelanotic Clark nevus; if eccentric, melanoma',
+        elements: ['structureless'],
+        colours: ['Dark Brown', 'Black']
+    },
+    {
+        term: 'Milky red areas',
+        aliases: ['milky red areas', 'milky-red areas', 'milky red area', 'structureless pink', 'structureless zone pink'],
+        mapping: 'Structureless: pink',
+        significance: 'Melanoma',
+        elements: ['structureless'],
+        colours: ['Red']
+    },
+    {
+        term: 'Scar-like depigmentation',
+        aliases: ['scar-like depigmentation', 'scarlike depigmentation', 'scar like depigmentation', 'structureless white', 'structureless zone white'],
+        mapping: 'Structureless: white',
+        significance: 'Melanoma',
+        elements: ['structureless'],
+        colours: ['White']
+    },
+    {
+        term: 'Central white patch',
+        aliases: ['central white patch', 'structureless white central', 'white central structureless', 'white central'],
+        mapping: 'Structureless: white, central',
+        significance: 'Dermatofibroma',
+        elements: ['structureless'],
+        colours: ['White'],
+        distributions: ['Central']
+    },
+    {
+        term: 'Rainbow pattern',
+        aliases: ['rainbow pattern', 'structureless polychromatic', 'polychromatic structureless'],
+        mapping: 'Structureless: polychromatic',
+        significance: 'Various diagnoses',
+        elements: ['structureless']
+    },
+    {
+        term: 'Structureless brown tan eccentric',
+        aliases: ['structureless brown tan eccentric', 'brown tan eccentric', 'structureless brown eccentric', 'structureless tan eccentric'],
+        mapping: 'Structureless: brown or tan, eccentric',
+        significance: 'Melanoma',
+        elements: ['structureless'],
+        colours: ['Dark Brown']
+    },
+    {
+        term: 'Homogenous pattern',
+        aliases: ['homogenous pattern', 'homogeneous pattern', 'homogenous', 'homogeneous', 'structureless any color', 'structureless any colour'],
+        mapping: 'Structureless: any color',
+        significance: 'Various diagnoses',
+        elements: ['structureless']
+    },
+    {
+        term: 'Pseudo-network',
+        aliases: ['pseudo-network', 'pseudonetwork', 'pseudo network', 'structureless brown interrupted by follicular openings on facial skin'],
+        mapping: 'Structureless: brown, interrupted by follicular openings, on facial skin',
+        significance: 'Facial pigmented lesions',
+        elements: ['structureless'],
+        colours: ['Dark Brown']
+    },
+    {
+        term: 'Moth-eaten border',
+        aliases: ['moth-eaten border', 'moth eaten border', 'motheaten border', 'sharply demarcated scalloped border'],
+        mapping: 'Border: sharply demarcated, scalloped',
+        significance: 'Solar lentigo',
+        elements: []
     }
 ];
 
@@ -200,7 +556,7 @@ function searchDermoscopyMetaphors(query) {
     const q = normalizeDermoscopyQuery(query);
     if (!q) return DERMOSCOPY_METAPHORS.slice();
     return DERMOSCOPY_METAPHORS.filter((item) => {
-        const hay = [item.term].concat(item.aliases || []).concat([item.mapping]).join(' ').toLowerCase();
+        const hay = [item.term].concat(item.aliases || []).concat([item.mapping, item.significance || '']).join(' ').toLowerCase();
         return hay.includes(q);
     });
 }
@@ -278,7 +634,9 @@ function chipFromMetaphor(metaphor, source) {
         vesselArrangements: (metaphor.vesselArrangements || []).slice(),
         colours: (metaphor.colours || []).slice(),
         distributions: (metaphor.distributions || []).slice(),
-        choiceRequired: !!metaphor.choiceRequired
+        choiceRequired: !!metaphor.choiceRequired,
+        significance: metaphor.significance || '',
+        polarisedOnly: !!metaphor.polarisedOnly
     };
 }
 
@@ -361,9 +719,20 @@ function parseAnalyticTerms(text) {
 }
 
 function splitDermoscopyClauses(text) {
-    return String(text || '')
+    const held = [];
+    let raw = String(text || '');
+    metaphorSearchPhrases().forEach((phrase) => {
+        if (!/\b(?:and|plus)\b/i.test(phrase.alias)) return;
+        const pattern = dermoscopyPhrasePattern(phrase.alias);
+        if (!pattern) return;
+        raw = raw.replace(new RegExp(pattern.source, 'gi'), (match) => {
+            held.push(match);
+            return ' DERMOHOLD' + (held.length - 1) + ' ';
+        });
+    });
+    return raw
         .split(/\n+|;(?![^[]*\])|,(?![^[]*\])|\band\b|\bplus\b/i)
-        .map((part) => part.trim())
+        .map((part) => part.replace(/DERMOHOLD(\d+)/g, (_, index) => held[Number(index)] || '').trim())
         .filter(Boolean);
 }
 
@@ -411,7 +780,9 @@ function parseDermoscopyText(text) {
                 vesselArrangements: analytic.draft.vesselArrangements,
                 colours: analytic.draft.colours,
                 distributions: analytic.draft.distributions,
-                choiceRequired: false
+                choiceRequired: false,
+                significance: '',
+                polarisedOnly: false
             });
         } else if (analytic.recognised && spans.length === 1) {
             const chip = chips[chips.length - 1];
@@ -489,6 +860,11 @@ function chipLabel(chip) {
     return name + (mapped ? ' → ' + mapped : '');
 }
 
+function recognitionNote(chip) {
+    if (!chip || !chip.significance) return '';
+    return 'Recognition: ' + chip.significance + '. For recognition, not a diagnosis.';
+}
+
 function renderDermoscopyEditor(hostId, hiddenId, options) {
     const host = document.getElementById(hostId);
     if (!host) return;
@@ -512,6 +888,8 @@ function renderDermoscopyEditor(hostId, hiddenId, options) {
             </label>
             <div class="dermoscopy-findings" data-dermoscopy-findings>${chips}</div>
             ${state.unmatched ? '<p class="dermoscopy-unmatched">Kept as written: ' + escapeDermoscopy(state.unmatched) + '</p>' : ''}
+            ${selected && recognitionNote(selected) ? '<p class="dermoscopy-map">' + escapeDermoscopy(recognitionNote(selected)) + '</p>' : ''}
+            ${selected && selected.polarisedOnly ? '<p class="dermoscopy-map">Seen only with polarised dermoscopy.</p>' : ''}
             ${selected && selected.choiceRequired && !(selected.elements || []).length ? '<p class="dermoscopy-map">Starburst can be radial lines or pseudopods. Choose the one seen, then apply the correction.</p>' : ''}
             ${disabled || !selected ? '' : '<button type="button" class="self-start px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white" data-dermoscopy-correct>Correct mapping</button>'}
             <div class="dermoscopy-cascade-panel${state.cascadeOpen && selected ? '' : ' hidden'}">
@@ -703,6 +1081,7 @@ if (typeof module !== 'undefined' && module.exports) {
         composeDermoscopyFinding,
         applyMetaphorToDraft,
         emptyDermoscopyDraft,
-        parseDermoscopyText
+        parseDermoscopyText,
+        recognitionNote
     };
 }
