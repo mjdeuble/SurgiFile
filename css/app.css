@@ -2922,4 +2922,5 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
         .dermoscopy-chip.is-selected { background: #dbeafe; border-color: #1d4ed8; }
         .dermoscopy-unmatched { font-size: 11px; color: #475569; }
         .dermoscopy-cascade-panel { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.5rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+        .dermoscopy-cascade-panel.hidden { display: none; }
         @media (max-width: 720px) { .dermoscopy-cascade { grid-template-columns: 1fr; } }
