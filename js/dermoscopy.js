@@ -1,5 +1,5 @@
-/* Text-first dermoscopy findings. Recognised metaphors, descriptive terms, and former synonyms become chips.
-   The cascade stays available to correct a mapping. Significance notes are for recognition, not a diagnosis.
+/* Text-first dermoscopy findings. A typed metaphor is corrected to the analytic term with Tab or Enter.
+   A typed analytic term shows matching options. Significance notes are for recognition, not a diagnosis.
    The saved value is the readable text. */
 
 const DERMOSCOPY_ELEMENTS = [
@@ -808,19 +808,144 @@ function dermoscopyEditorState(hostId) {
             chips: [],
             unmatched: '',
             selected: -1,
-            draft: emptyDermoscopyDraft(),
-            cascadeOpen: false
+            caret: 0,
+            suggestions: [],
+            suggestIndex: 0,
+            tokenStart: 0,
+            tokenEnd: 0
         };
     }
     return dermoscopyEditors[hostId];
 }
 
-function applyParsedText(state, text) {
+function dermoscopyAnalyticOptions() {
+    const options = [];
+    const add = (value) => {
+        if (value && !options.includes(value)) options.push(value);
+    };
+    DERMOSCOPY_ELEMENTS.forEach((item) => add(item.label));
+    DERMOSCOPY_LINE_SUBTYPES.forEach(add);
+    DERMOSCOPY_VESSEL_MORPH.forEach(add);
+    DERMOSCOPY_LINEAR_TYPES.forEach(add);
+    DERMOSCOPY_VESSEL_ARRANGEMENTS.forEach(add);
+    DERMOSCOPY_COLOURS.forEach(add);
+    add('Brown');
+    add('Grey');
+    DERMOSCOPY_DISTRIBUTIONS.forEach(add);
+    DERMOSCOPY_METAPHORS.forEach((item) => {
+        add(item.mapping);
+        (item.aliases || []).forEach((alias) => {
+            if (isDermoscopyAnalyticPhrase(alias)) add(alias);
+        });
+    });
+    return options;
+}
+
+function isDermoscopyAnalyticPhrase(phrase) {
+    return /\b(lines?|clods?|dots?|circles?|pseudopods?|structureless|vessels?|reticular|branched|parallel|radial|curved|angulated|brown|white|gray|grey|blue|red|pink|black|peripheral|central|furrows?|ridges?|facial|volar|perpendicular|segmental|circumferential|eccentric|polychromatic|any colou?r)\b/i.test(String(phrase || ''));
+}
+
+function dermoscopyClauseStart(text, caret) {
+    const before = String(text || '').slice(0, caret);
+    return Math.max(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf('\n'), before.lastIndexOf('[')) + 1;
+}
+
+function trailingDermoscopyPhrase(text, caret) {
+    const before = String(text || '').slice(0, caret);
+    const start = dermoscopyClauseStart(text, caret);
+    const clause = before.slice(start);
+    let best = null;
+    metaphorSearchPhrases().forEach((phrase) => {
+        const pattern = dermoscopyPhrasePattern(phrase.alias);
+        if (!pattern) return;
+        const match = clause.match(new RegExp(pattern.source + '\\s*$', 'i'));
+        if (!match) return;
+        const source = match[0].replace(/\s+$/, '');
+        if (!best || source.length > best.source.length) {
+            best = {
+                source,
+                metaphor: phrase.metaphor,
+                start: start + match.index,
+                end: start + match.index + source.length
+            };
+        }
+    });
+    return best;
+}
+
+function activeDermoscopyToken(text, caret) {
+    const before = String(text || '').slice(0, caret);
+    const start = dermoscopyClauseStart(text, caret);
+    const clause = before.slice(start);
+    const trimmedStart = clause.length - clause.replace(/^\s+/, '').length;
+    const token = clause.slice(trimmedStart);
+    return {
+        text: token,
+        start: start + trimmedStart,
+        end: caret
+    };
+}
+
+function suggestDermoscopyAnalytic(query) {
+    const q = normalizeDermoscopyQuery(query);
+    if (!q) return [];
+    const prefix = [];
+    const partial = [];
+    dermoscopyAnalyticOptions().forEach((option) => {
+        const norm = normalizeDermoscopyQuery(option);
+        if (norm === q) prefix.unshift(option);
+        else if (norm.startsWith(q) || norm.split(' ').some((word) => word.startsWith(q))) prefix.push(option);
+        else if (norm.includes(q)) partial.push(option);
+    });
+    return prefix.concat(partial).slice(0, 8);
+}
+
+function dermoscopySuggestionsFor(text, caret) {
+    const phrase = trailingDermoscopyPhrase(text, caret);
+    if (phrase && normalizeDermoscopyQuery(phrase.source) !== normalizeDermoscopyQuery(phrase.metaphor.mapping)) {
+        const options = phrase.metaphor.choiceRequired
+            ? ['Lines: Radial, circumferential (peripheral)', 'Pseudopods: circumferential (peripheral)']
+            : [phrase.metaphor.mapping];
+        return { kind: 'metaphor', start: phrase.start, end: phrase.end, options, metaphor: phrase.metaphor };
+    }
+    const token = activeDermoscopyToken(text, caret);
+    const options = suggestDermoscopyAnalytic(token.text);
+    if (!options.length) return { kind: '', start: token.start, end: token.end, options: [] };
+    return { kind: 'analytic', start: token.start, end: token.end, options };
+}
+
+function replaceDermoscopySpan(text, start, end, replacement) {
+    const next = String(text || '').slice(0, start) + replacement + String(text || '').slice(end);
+    return { text: next, caret: start + replacement.length };
+}
+
+function correctDermoscopyMetaphor(text, caret) {
+    const at = caret == null ? String(text || '').length : caret;
+    const found = dermoscopySuggestionsFor(text, at);
+    if (found.kind !== 'metaphor' || !found.options.length) return null;
+    return replaceDermoscopySpan(text, found.start, found.end, found.options[0]);
+}
+
+function acceptDermoscopySuggestion(text, caret, choice) {
+    const at = caret == null ? String(text || '').length : caret;
+    const found = dermoscopySuggestionsFor(text, at);
+    const replacement = choice || found.options[0];
+    if (!replacement) return null;
+    return replaceDermoscopySpan(text, found.start, found.end, replacement);
+}
+
+function applyParsedText(state, text, caret) {
     const parsed = parseDermoscopyText(text);
     state.text = String(text || '');
     state.chips = parsed.chips;
     state.unmatched = parsed.unmatched;
     if (state.selected >= state.chips.length) state.selected = -1;
+    state.caret = caret == null ? state.text.length : caret;
+    const found = dermoscopySuggestionsFor(state.text, state.caret);
+    state.suggestions = found.options;
+    state.tokenStart = found.start;
+    state.tokenEnd = found.end;
+    if (state.suggestIndex >= state.suggestions.length) state.suggestIndex = 0;
 }
 
 function dermoscopySavedText(state) {
@@ -839,21 +964,6 @@ function escapeDermoscopy(value) {
     }[ch]));
 }
 
-function checkGroupHtml(name, values, selected, disabled) {
-    const chosen = new Set(selected || []);
-    return '<div class="dermoscopy-checks">' + values.map((value) => {
-        const id = typeof value === 'string' ? value : value.id;
-        const label = typeof value === 'string' ? value : value.label;
-        return '<label class="dermoscopy-check"><input type="checkbox" data-dermoscopy-' + name + ' value="'
-            + escapeDermoscopy(id) + '"' + (chosen.has(id) ? ' checked' : '') + disabled + '> '
-            + escapeDermoscopy(label) + '</label>';
-    }).join('') + '</div>';
-}
-
-function checkedValues(host, name) {
-    return Array.from(host.querySelectorAll('[data-dermoscopy-' + name + ']:checked')).map((input) => input.value);
-}
-
 function chipLabel(chip) {
     const mapped = chip.mapping || composeDermoscopyFinding(chip);
     const name = chip.metaphor || chip.source || 'Finding';
@@ -870,38 +980,26 @@ function renderDermoscopyEditor(hostId, hiddenId, options) {
     if (!host) return;
     const state = dermoscopyEditorState(hostId);
     const disabled = options && options.disabled ? ' disabled' : '';
-    const draft = state.draft;
-    const hasElement = (draft.elements || []).length > 0;
-    const showLines = (draft.elements || []).includes('lines');
-    const showVessels = (draft.elements || []).includes('vessels');
-    const showLinear = showVessels && (draft.vesselMorph || []).includes('Linear');
     const chips = (state.chips || []).map((chip, index) => (
         '<button type="button" class="dermoscopy-chip' + (state.selected === index ? ' is-selected' : '') + '" data-dermoscopy-chip="' + index + '">'
         + escapeDermoscopy(chipLabel(chip)) + '</button>'
     )).join('');
     const selected = state.selected >= 0 ? state.chips[state.selected] : null;
+    const suggestions = (state.suggestions || []).map((option, index) => (
+        '<button type="button" class="' + (index === state.suggestIndex ? 'is-active' : '') + '" data-dermoscopy-suggest="' + index + '" role="option">'
+        + escapeDermoscopy(option) + '</button>'
+    )).join('');
     host.innerHTML = `
         <div class="dermoscopy-editor">
-            <p class="text-[11px] text-slate-500">Type the findings. Recognised metaphors and analytic terms become chips. Other words stay as written. Select a chip to correct its mapping.</p>
+            <p class="text-[11px] text-slate-500">Type the findings. Tab or Enter corrects a metaphor to the analytic term. An analytic term shows matching options. Other words stay as written.</p>
             <label class="dermoscopy-step"><span>Findings</span>
                 <textarea class="w-full text-sm p-2 border border-slate-300 rounded-lg" rows="3" data-dermoscopy-text placeholder="e.g. arborising vessels, pigment network, ulcerated"${disabled}>${escapeDermoscopy(state.text)}</textarea>
             </label>
+            ${suggestions ? '<div class="dermoscopy-suggest" data-dermoscopy-suggest-list role="listbox">' + suggestions + '</div>' : ''}
             <div class="dermoscopy-findings" data-dermoscopy-findings>${chips}</div>
             ${state.unmatched ? '<p class="dermoscopy-unmatched">Kept as written: ' + escapeDermoscopy(state.unmatched) + '</p>' : ''}
             ${selected && recognitionNote(selected) ? '<p class="dermoscopy-map">' + escapeDermoscopy(recognitionNote(selected)) + '</p>' : ''}
             ${selected && selected.polarisedOnly ? '<p class="dermoscopy-map">Seen only with polarised dermoscopy.</p>' : ''}
-            ${selected && selected.choiceRequired && !(selected.elements || []).length ? '<p class="dermoscopy-map">Starburst can be radial lines or pseudopods. Choose the one seen, then apply the correction.</p>' : ''}
-            ${disabled || !selected ? '' : '<button type="button" class="self-start px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white" data-dermoscopy-correct>Correct mapping</button>'}
-            <div class="dermoscopy-cascade-panel${state.cascadeOpen && selected ? '' : ' hidden'}">
-                <div class="dermoscopy-step"><span>1. Primary element</span>${checkGroupHtml('element', DERMOSCOPY_ELEMENTS, draft.elements, disabled)}</div>
-                ${showLines ? '<div class="dermoscopy-step"><span>2. Lines subtype</span>' + checkGroupHtml('line', DERMOSCOPY_LINE_SUBTYPES, draft.lineSubtypes, disabled) + '</div>' : ''}
-                ${showVessels ? '<div class="dermoscopy-step"><span>2. Vessels</span>' + checkGroupHtml('vessel', DERMOSCOPY_VESSEL_MORPH, draft.vesselMorph, disabled) + '</div>' : ''}
-                ${showLinear ? '<div class="dermoscopy-step"><span>Linear vessels</span>' + checkGroupHtml('linear', DERMOSCOPY_LINEAR_TYPES, draft.linearTypes, disabled) + '</div>' : ''}
-                ${showVessels ? '<div class="dermoscopy-step"><span>Vessel arrangement</span>' + checkGroupHtml('arrangement', DERMOSCOPY_VESSEL_ARRANGEMENTS, draft.vesselArrangements, disabled) + '</div>' : ''}
-                ${hasElement || (draft.colours || []).length ? '<div class="dermoscopy-step"><span>3. Colour</span>' + checkGroupHtml('colour', DERMOSCOPY_COLOURS, draft.colours, disabled) + '</div>' : ''}
-                ${hasElement || (draft.distributions || []).length ? '<div class="dermoscopy-step"><span>4. Distribution</span>' + checkGroupHtml('distribution', DERMOSCOPY_DISTRIBUTIONS, draft.distributions, disabled) + '</div>' : ''}
-                ${disabled ? '' : '<button type="button" class="self-start px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white" data-dermoscopy-apply>Apply correction</button>'}
-            </div>
         </div>`;
     bindDermoscopyEditor(hostId, hiddenId, options);
     syncDermoscopyHidden(hostId, hiddenId);
@@ -923,59 +1021,25 @@ function applyMetaphorToDraft(state, metaphor) {
     };
 }
 
-function draftFromChip(chip) {
-    return {
-        elements: (chip.elements || []).slice(),
-        lineSubtypes: (chip.lineSubtypes || []).slice(),
-        vesselMorph: (chip.vesselMorph || []).slice(),
-        linearTypes: (chip.linearTypes || []).slice(),
-        vesselArrangements: (chip.vesselArrangements || []).slice(),
-        colours: (chip.colours || []).slice(),
-        distributions: (chip.distributions || []).slice(),
-        metaphor: chip.metaphor || '',
-        mapping: chip.mapping || '',
-        choiceRequired: !!chip.choiceRequired
-    };
-}
-
-function readCascadeDraft(host, state) {
-    state.draft.elements = checkedValues(host, 'element');
-    state.draft.lineSubtypes = checkedValues(host, 'line');
-    state.draft.vesselMorph = checkedValues(host, 'vessel');
-    state.draft.linearTypes = checkedValues(host, 'linear');
-    state.draft.vesselArrangements = checkedValues(host, 'arrangement');
-    state.draft.colours = checkedValues(host, 'colour');
-    state.draft.distributions = checkedValues(host, 'distribution');
-    if (!state.draft.elements.includes('lines')) state.draft.lineSubtypes = [];
-    if (!state.draft.elements.includes('vessels')) {
-        state.draft.vesselMorph = [];
-        state.draft.linearTypes = [];
-        state.draft.vesselArrangements = [];
-    } else if (!state.draft.vesselMorph.includes('Linear')) {
-        state.draft.linearTypes = [];
+function refreshDermoscopyEditor(hostId, hiddenId, options, caret) {
+    renderDermoscopyEditor(hostId, hiddenId, options);
+    const next = document.getElementById(hostId)?.querySelector('[data-dermoscopy-text]');
+    if (next) {
+        next.focus();
+        next.setSelectionRange(caret, caret);
     }
 }
 
-function applyCascadeCorrection(state) {
-    if (state.selected < 0 || !state.chips[state.selected]) return;
-    const chip = state.chips[state.selected];
-    const summary = composeDermoscopyFinding({
-        ...state.draft,
-        metaphor: chip.metaphor,
-        mapping: ''
-    });
-    chip.elements = state.draft.elements.slice();
-    chip.lineSubtypes = state.draft.lineSubtypes.slice();
-    chip.vesselMorph = state.draft.vesselMorph.slice();
-    chip.linearTypes = state.draft.linearTypes.slice();
-    chip.vesselArrangements = state.draft.vesselArrangements.slice();
-    chip.colours = state.draft.colours.slice();
-    chip.distributions = state.draft.distributions.slice();
-    chip.choiceRequired = false;
-    chip.mapping = summary || chip.mapping;
-    if (summary && chip.source && !state.text.includes(chip.source + ' [')) {
-        state.text = state.text.replace(chip.source, chip.source + ' [' + summary + ']');
-    }
+function acceptDermoscopyEditorChoice(hostId, hiddenId, options, choice) {
+    const state = dermoscopyEditorState(hostId);
+    const accepted = acceptDermoscopySuggestion(state.text, state.caret, choice);
+    if (!accepted) return false;
+    state.selected = -1;
+    state.suggestIndex = 0;
+    applyParsedText(state, accepted.text, accepted.caret);
+    state.suggestions = [];
+    refreshDermoscopyEditor(hostId, hiddenId, options, accepted.caret);
+    return true;
 }
 
 function bindDermoscopyEditor(hostId, hiddenId, options) {
@@ -985,55 +1049,43 @@ function bindDermoscopyEditor(hostId, hiddenId, options) {
     const text = host.querySelector('[data-dermoscopy-text]');
     if (text) {
         text.addEventListener('input', () => {
-            const start = text.selectionStart;
-            const end = text.selectionEnd;
-            applyParsedText(state, text.value);
+            const caret = text.selectionStart;
+            applyParsedText(state, text.value, caret);
             state.selected = -1;
-            state.cascadeOpen = false;
-            state.draft = emptyDermoscopyDraft();
-            renderDermoscopyEditor(hostId, hiddenId, options);
-            const next = document.getElementById(hostId)?.querySelector('[data-dermoscopy-text]');
-            if (next) {
-                next.focus();
-                next.setSelectionRange(start, end);
+            state.suggestIndex = 0;
+            refreshDermoscopyEditor(hostId, hiddenId, options, caret);
+        });
+        text.addEventListener('keydown', (event) => {
+            if (event.key === 'ArrowDown' && state.suggestions.length) {
+                event.preventDefault();
+                state.suggestIndex = (state.suggestIndex + 1) % state.suggestions.length;
+                refreshDermoscopyEditor(hostId, hiddenId, options, text.selectionStart);
+                return;
+            }
+            if (event.key === 'ArrowUp' && state.suggestions.length) {
+                event.preventDefault();
+                state.suggestIndex = (state.suggestIndex - 1 + state.suggestions.length) % state.suggestions.length;
+                refreshDermoscopyEditor(hostId, hiddenId, options, text.selectionStart);
+                return;
+            }
+            if ((event.key === 'Tab' || event.key === 'Enter') && state.suggestions.length) {
+                event.preventDefault();
+                acceptDermoscopyEditorChoice(hostId, hiddenId, options, state.suggestions[state.suggestIndex]);
             }
         });
     }
     host.querySelectorAll('[data-dermoscopy-chip]').forEach((btn) => {
         btn.addEventListener('click', () => {
             state.selected = Number(btn.getAttribute('data-dermoscopy-chip'));
-            state.draft = draftFromChip(state.chips[state.selected]);
-            state.cascadeOpen = false;
             renderDermoscopyEditor(hostId, hiddenId, options);
         });
     });
-    const correct = host.querySelector('[data-dermoscopy-correct]');
-    if (correct) {
-        correct.addEventListener('click', () => {
-            if (state.selected < 0) return;
-            state.draft = draftFromChip(state.chips[state.selected]);
-            state.cascadeOpen = true;
-            renderDermoscopyEditor(hostId, hiddenId, options);
-        });
-    }
-    host.querySelectorAll('[data-dermoscopy-element], [data-dermoscopy-vessel]').forEach((input) => {
-        input.addEventListener('change', () => {
-            readCascadeDraft(host, state);
-            renderDermoscopyEditor(hostId, hiddenId, options);
+    host.querySelectorAll('[data-dermoscopy-suggest]').forEach((btn) => {
+        btn.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            acceptDermoscopyEditorChoice(hostId, hiddenId, options, state.suggestions[Number(btn.getAttribute('data-dermoscopy-suggest'))]);
         });
     });
-    host.querySelectorAll('[data-dermoscopy-line], [data-dermoscopy-linear], [data-dermoscopy-arrangement], [data-dermoscopy-colour], [data-dermoscopy-distribution]').forEach((input) => {
-        input.addEventListener('change', () => readCascadeDraft(host, state));
-    });
-    const apply = host.querySelector('[data-dermoscopy-apply]');
-    if (apply) {
-        apply.addEventListener('click', () => {
-            readCascadeDraft(host, state);
-            applyCascadeCorrection(state);
-            state.cascadeOpen = false;
-            renderDermoscopyEditor(hostId, hiddenId, options);
-        });
-    }
 }
 
 function mountDermoscopyEditor(hostId, hiddenId, savedText, options) {
@@ -1043,10 +1095,14 @@ function mountDermoscopyEditor(hostId, hiddenId, savedText, options) {
         chips: [],
         unmatched: '',
         selected: -1,
-        draft: emptyDermoscopyDraft(),
-        cascadeOpen: false
+        caret: 0,
+        suggestions: [],
+        suggestIndex: 0,
+        tokenStart: 0,
+        tokenEnd: 0
     };
-    applyParsedText(state, state.text);
+    applyParsedText(state, state.text, state.text.length);
+    state.suggestions = [];
     dermoscopyEditors[hostId] = state;
     renderDermoscopyEditor(hostId, hiddenId, options || {});
 }
@@ -1057,11 +1113,7 @@ function collectDermoscopyText(hiddenId) {
     const state = dermoscopyEditors[hostId];
     const host = document.getElementById(hostId);
     const text = host && host.querySelector('[data-dermoscopy-text]');
-    if (state && text) applyParsedText(state, text.value);
-    if (state && host && state.cascadeOpen && state.selected >= 0) {
-        readCascadeDraft(host, state);
-        applyCascadeCorrection(state);
-    }
+    if (state && text) applyParsedText(state, text.value, text.selectionStart);
     syncDermoscopyHidden(hostId, hiddenId);
     return hidden ? String(hidden.value || '').trim() : '';
 }
@@ -1082,6 +1134,10 @@ if (typeof module !== 'undefined' && module.exports) {
         applyMetaphorToDraft,
         emptyDermoscopyDraft,
         parseDermoscopyText,
-        recognitionNote
+        recognitionNote,
+        suggestDermoscopyAnalytic,
+        correctDermoscopyMetaphor,
+        acceptDermoscopySuggestion,
+        dermoscopySuggestionsFor
     };
 }

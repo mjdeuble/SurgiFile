@@ -228,10 +228,21 @@ has(dermoscopy.composeDermoscopyFinding({
     mapping: mappings['Arborising vessels']
 }), 'Vessels; Vessels: Linear; Serpentine; Arrangement: Branched; Colour: Red (Arborising vessels)', 'a finding records the cascade and the metaphor');
 
+eq(dermoscopy.correctDermoscopyMetaphor('pigment network').text, 'Lines: Reticular (brown)', 'Tab or Enter corrects pigment network to the analytic term');
+eq(dermoscopy.correctDermoscopyMetaphor('chrysalids').text, mappings['Chrysalis / Shiny white streaks'], 'a former synonym is corrected to the analytic term');
+eq(dermoscopy.correctDermoscopyMetaphor('ulcerated, arborising vessels').text, 'ulcerated, Vessels: Linear, serpentine, branched (red)', 'correction keeps unmatched words');
+eq(dermoscopy.correctDermoscopyMetaphor('network'), null, 'network alone is not corrected');
+eq(dermoscopy.suggestDermoscopyAnalytic('retic').includes('Reticular'), true, 'an analytic term shows matching options');
+eq(dermoscopy.acceptDermoscopySuggestion('retic', 5, 'Reticular').text, 'Reticular', 'Tab or Enter accepts the analytic choice');
+eq(dermoscopy.dermoscopySuggestionsFor('starburst pattern', 17).options.join('|'), 'Lines: Radial, circumferential (peripheral)|Pseudopods: circumferential (peripheral)', 'starburst offers the two analytic choices');
+eq(dermoscopy.parseDermoscopyText('Chaos').unmatched, 'Chaos', 'unmatched words stay as written');
+lacks(read('js/dermoscopy.js'), 'type="checkbox"', 'the dermoscopy editor has no tick boxes');
+lacks(read('js/dermoscopy.js'), 'dermoscopy-cascade-panel', 'the tick-box cascade is removed');
+
 const index = read('index.html');
 has(index, 'js/dermoscopy.js', 'the dermoscopy script is on the chart page');
-has(index, 'lesionDermoscopyEditor', 'the lesion form mounts the cascade');
-has(read('js/chart.js'), 'inspLesionDermoscopyEditor', 'the inspector mounts the cascade');
+has(index, 'lesionDermoscopyEditor', 'the lesion form mounts the findings box');
+has(read('js/chart.js'), 'inspLesionDermoscopyEditor', 'the inspector mounts the findings box');
 
 if (failed) {
     console.error(failed + ' check(s) failed');
