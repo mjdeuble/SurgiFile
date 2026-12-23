@@ -120,6 +120,28 @@ eq(arborising.vesselArrangements.join(','), 'Branched', 'arborising auto-selects
 eq(arborising.colours.join(','), 'Red', 'arborising auto-selects red');
 eq(dermoscopy.findDermoscopyMetaphor('milia-like cysts').elements.join(','), 'clods', 'milia-like cysts auto-select clods');
 eq(dermoscopy.findDermoscopyMetaphor('chrysalis').colours.join(','), 'White', 'chrysalis auto-selects white');
+eq(dermoscopy.findDermoscopyMetaphor('network'), null, 'network alone does not map');
+eq(dermoscopy.findDermoscopyMetaphor('comma'), null, 'comma alone does not map');
+eq(dermoscopy.findDermoscopyMetaphor('pigment network').term, 'Pigment network', 'pigment network still maps');
+eq(dermoscopy.findDermoscopyMetaphor('comma vessels').term, 'Comma vessels', 'comma vessels still maps');
+
+const both = dermoscopy.parseDermoscopyText('arborising vessels and pigment network');
+eq(both.chips.map((chip) => chip.metaphor).join('|'), 'Arborising vessels|Pigment network', 'a combined sentence becomes two chips');
+const ulcer = dermoscopy.parseDermoscopyText('arborising vessels, ulcerated');
+eq(ulcer.chips[0].metaphor, 'Arborising vessels', 'the recognised term becomes a chip');
+eq(ulcer.unmatched, 'ulcerated', 'unmatched words stay as written');
+const starburst = dermoscopy.parseDermoscopyText('starburst pattern');
+eq(starburst.chips[0].metaphor, 'Starburst pattern', 'starburst is recognised');
+eq(starburst.chips[0].elements.join(','), '', 'starburst does not select both lines and pseudopods');
+eq(starburst.chips[0].choiceRequired, true, 'starburst waits for a line or pseudopod choice');
+const brown = dermoscopy.parseDermoscopyText('reticular brown lines');
+eq(brown.chips[0].colours.join(','), 'Dark Brown', 'brown maps to Dark Brown');
+eq(brown.chips[0].lineSubtypes.join(','), 'Reticular', 'reticular lines stay structured');
+const oldFree = dermoscopy.parseDermoscopyText('Chaos');
+eq(oldFree.chips.length, 0, 'an old free-text record stays unmatched');
+eq(oldFree.unmatched, 'Chaos', 'the old wording is kept');
+const oldMetaphor = dermoscopy.parseDermoscopyText('Arborising vessels');
+eq(oldMetaphor.chips[0].metaphor, 'Arborising vessels', 'an old metaphor still opens as a chip');
 const draft = dermoscopy.emptyDermoscopyDraft();
 dermoscopy.applyMetaphorToDraft({ draft }, arborising);
 has(dermoscopy.composeDermoscopyFinding({
