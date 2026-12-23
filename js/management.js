@@ -3885,11 +3885,7 @@ async function submitHistologyModal() {
         }
         if (typeof selectedChartLesionId !== 'undefined') selectedChartLesionId = id;
         if (typeof markVisitReviewAndRefreshOutput === 'function') markVisitReviewAndRefreshOutput(id, { deferNote: true });
-        const awaitingQueue = typeof practiceWorkspaceActive === 'function' && practiceWorkspaceActive()
-            && typeof mgmtActiveFilter !== 'undefined' && mgmtActiveFilter === 'awaiting_histology';
-        if (fromInspector && awaitingQueue && typeof setMgmtFilter === 'function') {
-            setMgmtFilter('requires_management');
-        } else if (typeof renderManagedLesions === 'function') {
+        if (typeof renderManagedLesions === 'function') {
             renderManagedLesions();
         } else if (typeof renderChartLesionInspector === 'function') {
             renderChartLesionInspector({ force: true });

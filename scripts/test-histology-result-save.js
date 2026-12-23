@@ -1,4 +1,6 @@
 /* Saving a result writes the lesion and the bill together. */
+const fs = require('fs');
+const path = require('path');
 const { saveHistologyLesionAndBill, recordHistologyOutcome, applyHistologyCaseToSiblings } = require('../js/lesion-vault.js');
 
 let failed = 0;
@@ -14,6 +16,18 @@ function eq(actual, expected, label) {
 
 function delay(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function has(hay, needle, label) {
+    eq(String(hay).includes(needle), true, label);
+}
+
+function lacks(hay, needle, label) {
+    eq(String(hay).includes(needle), false, label);
+}
+
+function read(rel) {
+    return fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 }
 
 global.vaultAuth = { username: 'doctor' };
@@ -80,6 +94,13 @@ global.lesionProcedureDone = (item) => !!(item?.procedureCompletedAt || item?.ex
     eq(share.applied, 2, 'both other pots receive the lab number');
     eq(potA.histologyCaseNumber, 'S26-1', 'the first other pot stores the lab number');
     eq(potB.histologyCaseNumber, 'S26-1', 'the second other pot stores the lab number');
+
+    const management = read('js/management.js');
+    const chart = read('js/chart.js');
+    lacks(management, "setMgmtFilter('requires_management')", 'saving a result on Awaiting results stays on that page');
+    has(management, 'selectedChartLesionId = id', 'saving a result keeps the saved lesion selected');
+    has(chart, "|| String(item?.id || '') === String(selectedChartLesionId || '')", 'the selected lesion stays in Awaiting results until another lesion is selected');
+    has(management, "setMgmtFilter('awaiting_histology')", 'clearing a result can still return to Awaiting results');
 
     if (failed) {
         console.error(failed + ' failed');
